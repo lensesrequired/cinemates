@@ -54,9 +54,8 @@ export const ProfileMenu = ({ authed, displayName }: AuthProps) => {
         transformOrigin={{ horizontal: 'right', vertical: 'top' }}
         anchorOrigin={{ horizontal: 'right', vertical: 'bottom' }}
       >
-        {authed ? (
-          <>
-            <MenuItem>
+        {authed ? [
+            <MenuItem key="lists">
               <Link href={'/'}>
                 <ListItem sx={{ py: 0, px: 1 }}>
                   <ListItemIcon>
@@ -65,9 +64,9 @@ export const ProfileMenu = ({ authed, displayName }: AuthProps) => {
                   My Lists
                 </ListItem>
               </Link>
-            </MenuItem>
-            <Divider />
-            <MenuItem>
+            </MenuItem>,
+            <Divider key="divider" />,
+            <MenuItem key="logout">
               <Link href={'/logout'}>
                 <ListItem sx={{ py: 0, px: 1 }}>
                   <ListItemIcon>
@@ -76,9 +75,8 @@ export const ProfileMenu = ({ authed, displayName }: AuthProps) => {
                   Logout
                 </ListItem>
               </Link>
-            </MenuItem>
-          </>
-        ) : (
+            </MenuItem>,
+          ] : (
           <MenuItem>
             <Link href={'/login'}>
               <ListItem sx={{ py: 0, px: 1 }}>

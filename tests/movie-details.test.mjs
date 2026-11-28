@@ -1,0 +1,152 @@
+import { ConditionalCheckFailedException } from '@aws-sdk/client-dynamodb';
+import assert from 'node:assert/strict';
+import { registerHooks } from 'node:module';
+import { afterEach, mock, test } from 'node:test';
+
+registerHooks({
+  resolve(specifier, context, next) {
+    if (specifier.startsWith('@/')) {
+      return next(new URL(`../${specifier.slice(2)}.ts`, import.meta.url).href, context);
+    }
+    return next(specifier === 'next/server' ? 'next/server.js' : specifier, context);
+  },
+});
+
+const { NextRequest } = await import('next/server.js');
+const { GET, PUT, POST, DELETE } = await import('../app/api/watchlist/[id]/movie/[movieId]/details/route.ts');
+const { dbclient, TABLE_NAME } = await import('../server/dynamodb.ts');
+
+const key = (pk, sk) => ({ PK: { S: pk }, SK: { S: sk } });
+const context = (id = 'family') => ({ params: Promise.resolve({ id, movieId: '550' }) });
+const request = (method = 'GET', query = '', body, username = 'anna') => new NextRequest(`http://localhost/details${query}`, {
+  method,
+  headers: { cookie: `info=${encodeURIComponent(JSON.stringify({ username }))}` },
+  body: body === undefined ? undefined : JSON.stringify(body),
+});
+afterEach(() => mock.restoreAll());
+
+function fixture(initial, roster = ['lee', 'sam']) {
+  const rows = new Map(initial.map((item) => [`${item.PK.S}\n${item.SK.S}`, item]));
+  const find = (item) => `${item.PK.S}\n${item.SK.S}`;
+  mock.method(dbclient, 'send', async (command) => {
+    const input = command.input;
+    switch (command.constructor.name) {
+      case 'GetItemCommand': return { Item: rows.get(find(input.Key)) };
+      case 'PutItemCommand':
+        const existing = rows.get(find(input.Item));
+        const conflict = input.ConditionExpression === 'attribute_not_exists(PK)'
+          ? existing
+          : input.ConditionExpression && existing?.revision?.S !== input.ExpressionAttributeValues?.[':revision']?.S;
+        if (conflict) {
+          throw new ConditionalCheckFailedException({ $metadata: {} });
+        }
+        rows.set(find(input.Item), input.Item);
+        return {};
+      case 'DeleteItemCommand': rows.delete(find(input.Key)); return {};
+      case 'BatchGetItemCommand': {
+        const keys = input.RequestItems[TABLE_NAME].Keys;
+        if (keys.length > 20) throw new Error('Read budget exceeded');
+        return { Responses: { [TABLE_NAME]: keys.map((item) => rows.get(find(item))).filter(Boolean) } };
+      }
+      case 'QueryCommand': {
+        const values = input.ExpressionAttributeValues;
+        if (input.IndexName) {
+          const list = values[':list'].S;
+          return { Items: roster.slice(0, input.Limit).map((name) => key(`USER#${name}`, list)) };
+        }
+        return { Items: [...rows.values()].filter((row) =>
+          row.PK.S === (values[':partition'] ?? values[':movie']).S && row.SK.S.startsWith(values[':prefix'].S),
+        ) };
+      }
+      default: throw new Error(`Unexpected ${command.constructor.name}`);
+    }
+  });
+}
+
+const anna = key('USER#anna', 'LIST#family');
+const movie = key('MOVIE#550', 'LIST#family');
+const sam = key('USER#sam', 'LIST#family');
+
+test('keeps personal data across lists and never returns private or former-member fields', async () => {
+  fixture([
+    anna, movie, sam, key('USER#anna', 'LIST#friends'), key('MOVIE#550', 'LIST#friends'),
+    { ...key('MOVIE#550', 'USER#sam'), rating: { N: '4' }, notes: { S: 'private' }, shared: { SS: ['rating'] } },
+    { ...key('MOVIE#550', 'USER#lee'), notes: { S: 'left the list' }, shared: { SS: ['notes'] } },
+  ]);
+  assert.deepEqual((await (await GET(request(), context())).json()).own.shared, [
+    'rating', 'notes', 'priority', 'watched', 'history',
+  ]);
+  const save = await PUT(request('PUT', '', { revision: null, username: 'sam', notes: 'mine', watched: false, shared: [] }), context());
+  assert.equal(save.status, 200);
+  const { revision } = await save.json();
+  assert.deepEqual(await (await GET(request(), context())).json(), {
+    own: { username: 'anna', notes: 'mine', watched: false, shared: [], revision },
+    members: [{ username: 'sam', rating: 4, history: false }],
+  });
+  assert.equal((await (await GET(request(), context('friends'))).json()).own.notes, 'mine');
+  assert.equal((await GET(request(), context('unjoined'))).status, 403);
+});
+
+test('keeps viewing history private, validates dates, and only removes the caller’s entries', async () => {
+  const samId = '2025-12-01#00000000-0000-4000-8000-000000000000';
+  fixture([
+    anna, movie, sam,
+    { ...key('MOVIE#550', `VIEWING#sam#${samId}`), date: { S: '2025-12-01' } },
+  ]);
+  assert.equal((await GET(request('GET', '?history=sam'), context())).status, 403);
+  assert.ok(!(await (await GET(request('GET', '', undefined, 'sam'), context())).json()).own.shared.includes('history'));
+  assert.equal((await POST(request('POST', '', { date: '2026-02-29' }), context())).status, 400);
+  const viewing = await (await POST(request('POST', '', { date: '2024-02-29' }), context())).json();
+  assert.deepEqual((await (await GET(request('GET', '?history=anna'), context())).json()).viewings, [viewing]);
+  assert.deepEqual((await (await GET(request('GET', '?history=anna', undefined, 'sam'), context())).json()).viewings, [viewing]);
+  await PUT(request('PUT', '', { shared: [], revision: null }), context());
+  assert.equal((await POST(request('POST', '', { date: '2025-10-01' }), context())).status, 200);
+  assert.equal((await GET(request('GET', '?history=anna', undefined, 'sam'), context())).status, 403);
+  await DELETE(request('DELETE', `?${new URLSearchParams({ viewing: samId })}`), context());
+  const shared = await PUT(request('PUT', '', { shared: ['history'], revision: null }, 'sam'), context());
+  assert.deepEqual((await (await GET(request('GET', '?history=sam'), context())).json()).viewings, [
+    { id: samId, date: '2025-12-01' },
+  ]);
+  await PUT(request('PUT', '', { shared: [], revision: (await shared.json()).revision }, 'sam'), context());
+  assert.equal((await GET(request('GET', '?history=sam'), context())).status, 403);
+  await DELETE(request('DELETE', `?${new URLSearchParams({ viewing: viewing.id })}`), context());
+  assert.deepEqual((await (await GET(request('GET', '?history=anna'), context())).json()).viewings.map(({ date }) => date), ['2025-10-01']);
+});
+
+test('rejects a stale rating save that would share a note again', async () => {
+  fixture([anna, movie, sam], ['anna', 'sam']);
+  const save = async (body) => PUT(request('PUT', '', body), context());
+  const initial = await save({ notes: 'my note', shared: ['notes'], revision: null });
+  const before = await initial.json();
+  assert.equal((await save({ ...before, shared: [] })).status, 200);
+  assert.equal((await save({ ...before, rating: 4 })).status, 409);
+  const result = await (await GET(request('GET', '', undefined, 'sam'), context())).json();
+  assert.deepEqual(result.members, []);
+});
+
+test('pages a full roster and omits contributors with no shared viewings', async () => {
+  const roster = ['anna', ...Array.from({ length: 49 }, (_, i) => `member${i}`)];
+  fixture([
+    anna, movie,
+    ...roster.slice(1).map((name) => key(`USER#${name}`, 'LIST#family')),
+    { ...key('MOVIE#550', 'USER#member0'), notes: { S: 'private' }, shared: { SS: ['history'] } },
+    { ...key('MOVIE#550', 'USER#member9'), shared: { SS: ['history'] } },
+    { ...key('MOVIE#550', 'VIEWING#member9#2025-12-01#00000000-0000-4000-8000-000000000000'), date: { S: '2025-12-01' } },
+  ], roster);
+  let next;
+  const visible = [];
+  for (let page = 0; page < 5; page++) {
+    const response = await GET(request('GET', next === undefined ? '' : `?offset=${next}`), context());
+    assert.equal(response.status, 200);
+    const data = await response.json();
+    next = data.next;
+    visible.push(...data.members);
+    assert.equal(next, page < 4 ? (page + 1) * 10 : undefined);
+  }
+  assert.deepEqual(visible, [{ username: 'member9', history: true }]);
+  const history = await (await GET(request('GET', '?history=member9'), context())).json();
+  const query = `?${new URLSearchParams({ viewing: history.viewings[0].id })}`;
+  assert.equal((await DELETE(request('DELETE', query, undefined, 'member9'), context())).status, 200);
+  const after = await (await GET(request('GET', '?offset=10'), context())).json();
+  assert.deepEqual(after.members, []);
+});
