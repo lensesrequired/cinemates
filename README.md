@@ -31,8 +31,8 @@ desired title; picks and votes can include both. Existing movie watchlists
 remain available without a database migration.
 
 Use **Select** on a watchlist to select titles by clicking their posters. Select
-all, clear the selection, remove selected titles, or toggle the shared watched
-status of one title. **Cancel** exits selection mode without changes.
+all, clear the selection, or remove selected titles. **Cancel** exits selection
+mode without changes.
 
 ## Announcements
 
@@ -61,15 +61,18 @@ Open **Movie details** or **TV show details** from a watchlist poster to rate it
 stars in half-star increments, add a note, set priority or watched status, or log viewing dates. These details follow
 you across lists. New details are shared with current members of watchlists
 that contain the title by default. Select fields under **Keep private** and
-save to hide them. Existing privacy settings and the list-wide watched marker
-are unchanged.
+save to hide them. Watchlist posters show only your own watched status:
+**Watched**, **Not watched**, or no badge if unset. Edit it in the details panel.
+If some watched statuses cannot be loaded, the titles remain visible and
+the watchlist shows a warning.
 
 Enter an optional **Viewing date** before clicking **Save details** to log a
 viewing and save your details and privacy choices together.
 
-Summaries use `PK=MOVIE#<tmdbId>`, `SK=USER#<username>` and are read only when the
-panel opens. Large lists show member details in groups of ten; use **Load more
-member details** to see the next group. Viewing dates are separate items loaded
+Summaries use `PK=MOVIE#<tmdbId>`, `SK=USER#<username>`. The watchlist loads only
+your watched status; the details panel loads the remaining fields. Large lists
+show member details in groups of ten; use **Load more member details** to see
+the next group. Viewing dates are separate items loaded
 on demand. If another tab saved your details first, reopen the panel before
 saving. No new index or backfill is required.
 
