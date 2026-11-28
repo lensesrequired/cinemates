@@ -14,7 +14,8 @@ import {
   FormControlLabel,
   FormLabel,
   Link,
-  MenuItem,
+  Radio,
+  RadioGroup,
   Rating,
   Stack,
   TextField,
@@ -211,17 +212,23 @@ export function MovieDetailsDialog({ watchlistId, movie, onClose }: { watchlistI
                     </Button>
                   </Stack>
                 </FormControl>
-                <TextField select label="Priority" value={own.priority ?? ''} disabled={saving} onChange={(event) => change({ priority: (event.target.value || undefined) as MovieSummary['priority'] })}>
-                  <MenuItem value="">Not set</MenuItem>
-                  <MenuItem value="low">Low</MenuItem>
-                  <MenuItem value="medium">Medium</MenuItem>
-                  <MenuItem value="high">High</MenuItem>
-                </TextField>
-                <TextField select label="Watched status" value={own.watched === undefined ? '' : String(own.watched)} disabled={saving} onChange={(event) => change({ watched: event.target.value ? event.target.value === 'true' : undefined })}>
-                  <MenuItem value="">Not set</MenuItem>
-                  <MenuItem value="true">Watched</MenuItem>
-                  <MenuItem value="false">Not watched</MenuItem>
-                </TextField>
+                <FormControl component="fieldset" disabled={saving}>
+                  <FormLabel component="legend">Priority</FormLabel>
+                  <RadioGroup row name="priority" value={own.priority ?? ''} onChange={(event) => change({ priority: (event.target.value || undefined) as MovieSummary['priority'] })}>
+                    <FormControlLabel value="" control={<Radio />} label="Not set" />
+                    <FormControlLabel value="low" control={<Radio />} label="Low" />
+                    <FormControlLabel value="medium" control={<Radio />} label="Medium" />
+                    <FormControlLabel value="high" control={<Radio />} label="High" />
+                  </RadioGroup>
+                </FormControl>
+                <FormControl component="fieldset" disabled={saving}>
+                  <FormLabel component="legend">Watched status</FormLabel>
+                  <RadioGroup row name="watched" value={own.watched === undefined ? '' : String(own.watched)} onChange={(event) => change({ watched: event.target.value ? event.target.value === 'true' : undefined })}>
+                    <FormControlLabel value="" control={<Radio />} label="Not set" />
+                    <FormControlLabel value="true" control={<Radio />} label="Watched" />
+                    <FormControlLabel value="false" control={<Radio />} label="Not watched" />
+                  </RadioGroup>
+                </FormControl>
                 <TextField label="Note" multiline minRows={2} value={own.notes ?? ''} disabled={saving} slotProps={{ htmlInput: { maxLength: 500 } }} onChange={(event) => change({ notes: event.target.value })} />
                 <FormControl component="fieldset">
                   <FormLabel component="legend">Keep private</FormLabel>
