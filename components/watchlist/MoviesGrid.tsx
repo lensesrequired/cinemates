@@ -13,7 +13,7 @@ import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import DeleteIcon from '@mui/icons-material/Delete';
 import VisibilityIcon from '@mui/icons-material/Visibility';
 import VisibilityOffIcon from '@mui/icons-material/VisibilityOff';
-import { Box, Button, Fab, Grid, IconButton, Link, Skeleton, Typography } from '@mui/material';
+import { Box, Button, Fab, Grid, Link, Skeleton, Typography } from '@mui/material';
 
 type MoviesGridProps = {
   isLoading?: boolean;
@@ -31,6 +31,7 @@ export const MoviesGrid = ({
   setError,
 }: MoviesGridProps) => {
   const [selected, setSelected] = useState<string[]>([]);
+  const [selecting, setSelecting] = useState(false);
   const [isDeleting, setIsDeleting] = useState<boolean>(false);
   const [isUpdating, setIsUpdating] = useState<boolean>(false);
   const [showMovieModal, setShowMovieModal] = useState<boolean>(false);
@@ -42,11 +43,13 @@ export const MoviesGrid = ({
     );
   };
 
-  const onSelect = () => {
-    setSelected(selected.length ? [] : movies.map(({ tmdbId }) => tmdbId));
+  const cancelSelection = () => {
+    setSelected([]);
+    setSelecting(false);
   };
 
   const onRemove = () => {
+    if (!window.confirm(`Remove ${selected.length} selected ${selected.length === 1 ? 'title' : 'titles'} from this watchlist?`)) return;
     setIsDeleting(true);
     apiFetch(`/api/watchlist/${watchlistId}/movies/delete`, {
       method: 'POST',
@@ -54,7 +57,7 @@ export const MoviesGrid = ({
     }).then(({ ok, data, error }) => {
       if (ok && data.success) {
         reloadMovies();
-        setSelected([]);
+        cancelSelection();
       } else if (error) {
         setError(error);
       }
@@ -74,7 +77,7 @@ export const MoviesGrid = ({
     }).then(({ ok, data, error }) => {
       if (ok && data.success) {
         reloadMovies();
-        setSelected([]);
+        cancelSelection();
       } else if (error) {
         setError(error);
       }
@@ -83,7 +86,7 @@ export const MoviesGrid = ({
   };
 
   return (
-    <Box sx={{ pt: 3, width: '100%' }}>
+    <Box sx={{ pt: 3, pb: selecting ? 24 : 12, width: '100%' }}>
       {showMovieModal && (
         <MovieModal
           watchlistId={watchlistId}
@@ -104,10 +107,12 @@ export const MoviesGrid = ({
         sx={{
           display: 'flex',
           position: 'fixed',
+          left: 0,
           width: '100%',
           bottom: 20,
           zIndex: 1000,
           justifyContent: 'center',
+          px: 1,
         }}
       >
         <Box
@@ -118,38 +123,53 @@ export const MoviesGrid = ({
             borderRadius: 10,
             gap: '10px',
             alignItems: 'center',
+            flexWrap: 'wrap',
+            justifyContent: 'center',
           }}
         >
-          <Fab
-            color="primary"
-            aria-label="edit"
-            onClick={() => setShowMovieModal(true)}
-          >
-            <AddIcon />
-          </Fab>
-          <Fab variant="extended" onClick={onSelect}>
-            {selected.length ? 'Unselect All' : 'Select All'}
-          </Fab>
-          <Fab
-            color="error"
-            aria-label="delete"
-            disabled={!selected.length || isDeleting}
-            onClick={onRemove}
-          >
-            <DeleteIcon />
-          </Fab>
-          <Fab
-            aria-label="Toggle shared watched status"
-            color="secondary"
-            disabled={selected.length !== 1 || isUpdating}
-            onClick={onWatch}
-          >
-            {movies.find(({ tmdbId }) => tmdbId === selected[0])?.watched ? (
-              <VisibilityOffIcon />
-            ) : (
-              <VisibilityIcon />
-            )}
-          </Fab>
+          {selecting ? (
+            <>
+              <Typography color="white" aria-live="polite">{selected.length} selected</Typography>
+              <Button color="inherit" sx={{ color: 'white' }} disabled={!movies.length || isDeleting || isUpdating} onClick={() => setSelected(movies.map(({ tmdbId }) => tmdbId))}>
+                Select all
+              </Button>
+              <Button color="inherit" sx={{ color: 'white' }} disabled={!selected.length || isDeleting || isUpdating} onClick={() => setSelected([])}>
+                Clear selection
+              </Button>
+              <Fab
+                color="error"
+                aria-label="Remove selected titles"
+                disabled={!selected.length || isDeleting || isUpdating}
+                onClick={onRemove}
+              >
+                <DeleteIcon />
+              </Fab>
+              <Fab
+                aria-label="Toggle shared watched status"
+                color="secondary"
+                disabled={selected.length !== 1 || isDeleting || isUpdating}
+                onClick={onWatch}
+              >
+                {movies.find(({ tmdbId }) => tmdbId === selected[0])?.watched ? (
+                  <VisibilityOffIcon />
+                ) : (
+                  <VisibilityIcon />
+                )}
+              </Fab>
+              <Button color="inherit" sx={{ color: 'white' }} disabled={isDeleting || isUpdating} onClick={cancelSelection}>
+                Cancel
+              </Button>
+            </>
+          ) : (
+            <>
+              <Fab color="primary" aria-label="Add title" onClick={() => setShowMovieModal(true)}>
+                <AddIcon />
+              </Fab>
+              <Fab variant="extended" disabled={!movies.length || isLoading} onClick={() => setSelecting(true)}>
+                Select
+              </Fab>
+            </>
+          )}
         </Box>
       </Box>
       <Grid id="movie-grid" container spacing={2} mt={1}>
@@ -158,8 +178,10 @@ export const MoviesGrid = ({
             {movie ? (
               <Box sx={{ position: 'relative', width: MOVIE_POSTER_DIMENSIONS.width + 16 }}>
                 <Button
-                  aria-label={`${movie.tmdbId.startsWith('tv:') ? 'TV show' : 'Movie'} details: ${movie.title}`}
-                  onClick={() => setDetailsMovie(movie)}
+                  aria-label={selecting ? `Select ${movie.title}` : `${movie.tmdbId.startsWith('tv:') ? 'TV show' : 'Movie'} details: ${movie.title}`}
+                  aria-pressed={selecting ? selected.includes(movie.tmdbId) : undefined}
+                  disabled={isDeleting || isUpdating}
+                  onClick={() => selecting ? toggleSelection(movie.tmdbId) : setDetailsMovie(movie)}
                   sx={{ width: '100%', display: 'block', textTransform: 'none' }}
                 >
                   <PosterDisplay
@@ -176,15 +198,14 @@ export const MoviesGrid = ({
                     <Typography component="span">{movie.title}</Typography>
                   </Link>
                 </Box>
-                <IconButton
-                  aria-label={`Select ${movie.title}`}
-                  aria-pressed={selected.includes(movie.tmdbId)}
-                  onClick={() => toggleSelection(movie.tmdbId)}
-                  color={selected.includes(movie.tmdbId) ? 'secondary' : 'default'}
-                  sx={{ position: 'absolute', top: 8, left: 8, bgcolor: 'background.paper' }}
-                >
-                  {selected.includes(movie.tmdbId) ? <CheckBoxIcon /> : <CheckBoxOutlineBlankIcon />}
-                </IconButton>
+                {selecting && (
+                  <Box
+                    aria-hidden="true"
+                    sx={{ position: 'absolute', top: 8, left: 8, bgcolor: 'background.paper', borderRadius: '50%', p: 1, display: 'flex', pointerEvents: 'none' }}
+                  >
+                    {selected.includes(movie.tmdbId) ? <CheckBoxIcon color="secondary" /> : <CheckBoxOutlineBlankIcon />}
+                  </Box>
+                )}
                 {movie.watched && (
                   <CheckCircleIcon
                     role="img"

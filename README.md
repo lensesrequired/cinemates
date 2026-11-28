@@ -30,6 +30,10 @@ Watchlists support both movies and TV shows. Search for either and add the
 desired title; picks and votes can include both. Existing movie watchlists
 remain available without a database migration.
 
+Use **Select** on a watchlist to select titles by clicking their posters. Select
+all, clear the selection, remove selected titles, or toggle the shared watched
+status of one title. **Cancel** exits selection mode without changes.
+
 ## Announcements
 
 Add entries to `announcements.json` with a `date` in `YYYY-MM-DD` format, a
