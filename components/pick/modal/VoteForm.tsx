@@ -1,3 +1,4 @@
+import { MediaTypeIcon } from '@/components/movie/MediaTypeIcon';
 import { usePickContext } from '@/components/pick/Context';
 import { FormPage } from '@/components/pick/modal/index';
 import { PickOption } from '@/constants';
@@ -7,6 +8,8 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   Alert,
   Autocomplete,
+  AutocompleteProps,
+  AutocompleteRenderInputParams,
   Box,
   Button,
   DialogActions,
@@ -45,8 +48,36 @@ export const VoteForm = ({
 
   const getMovieLabel = (id: string) => {
     const movie = movies.find(({ tmdbId }) => tmdbId === id);
-    return movie ? `${movie.title} (${id.startsWith('tv:') ? 'TV Show' : 'Movie'})` : '';
+    return movie?.title || '';
   };
+
+  const renderOption: AutocompleteProps<string, false, false, false>['renderOption'] = (
+    { key, ...props },
+    id,
+  ) => (
+    <li key={key} {...props}>
+      <MediaTypeIcon id={id} />
+      {getMovieLabel(id)}
+    </li>
+  );
+
+  const renderInput = (params: AutocompleteRenderInputParams, label: string, id: string) => (
+    <TextField
+      {...params}
+      inputProps={{
+        ...params.inputProps,
+        'aria-label': id ? `${label}, ${id.startsWith('tv:') ? 'TV Show' : 'Movie'}` : label,
+      }}
+      slotProps={{
+        input: {
+          ...params.InputProps,
+          startAdornment: <>{id && <MediaTypeIcon id={id} />}{params.InputProps.startAdornment}</>,
+          type: 'search',
+        },
+      }}
+      label={label}
+    />
+  );
 
   useEffect(() => {
     setDisabled(
@@ -109,18 +140,8 @@ export const VoteForm = ({
             options={[...availableMovies.map(({ tmdbId }) => tmdbId), ...votes.slice(0, 1).filter(Boolean)]}
             getOptionLabel={getMovieLabel}
             getOptionKey={(id) => id}
-            renderInput={(params) => (
-              <TextField
-                {...params}
-                slotProps={{
-                  input: {
-                    ...params.InputProps,
-                    type: 'search',
-                  },
-                }}
-                label="First choice"
-              />
-            )}
+            renderOption={renderOption}
+            renderInput={(params) => renderInput(params, 'First choice', votes[0])}
           />
           {pickType === PickOption.VOTING_RANKED && (
             <>
@@ -135,18 +156,8 @@ export const VoteForm = ({
                 options={[...availableMovies.map(({ tmdbId }) => tmdbId), ...votes.slice(1, 2).filter(Boolean)]}
                 getOptionLabel={getMovieLabel}
                 getOptionKey={(id) => id}
-                renderInput={(params) => (
-                  <TextField
-                    {...params}
-                    slotProps={{
-                      input: {
-                        ...params.InputProps,
-                        type: 'search',
-                      },
-                    }}
-                    label="Second choice"
-                  />
-                )}
+                renderOption={renderOption}
+                renderInput={(params) => renderInput(params, 'Second choice', votes[1])}
               />
               <Autocomplete
                 id="third-choice"
@@ -159,18 +170,8 @@ export const VoteForm = ({
                 options={[...availableMovies.map(({ tmdbId }) => tmdbId), ...votes.slice(2, 3).filter(Boolean)]}
                 getOptionLabel={getMovieLabel}
                 getOptionKey={(id) => id}
-                renderInput={(params) => (
-                  <TextField
-                    {...params}
-                    slotProps={{
-                      input: {
-                        ...params.InputProps,
-                        type: 'search',
-                      },
-                    }}
-                    label="Third choice"
-                  />
-                )}
+                renderOption={renderOption}
+                renderInput={(params) => renderInput(params, 'Third choice', votes[2])}
               />
             </>
           )}

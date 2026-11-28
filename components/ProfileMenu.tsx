@@ -54,30 +54,30 @@ export const ProfileMenu = ({ authed, displayName }: AuthProps) => {
         transformOrigin={{ horizontal: 'right', vertical: 'top' }}
         anchorOrigin={{ horizontal: 'right', vertical: 'bottom' }}
       >
+        {authed && (
+          <MenuItem>
+            <Link href={'/'}>
+              <ListItem sx={{ py: 0, px: 1 }}>
+                <ListItemIcon>
+                  <PlaylistPlayIcon fontSize="small" />
+                </ListItemIcon>
+                My Lists
+              </ListItem>
+            </Link>
+          </MenuItem>
+        )}
+        {authed && <Divider />}
         {authed ? (
-          <>
-            <MenuItem>
-              <Link href={'/'}>
-                <ListItem sx={{ py: 0, px: 1 }}>
-                  <ListItemIcon>
-                    <PlaylistPlayIcon fontSize="small" />
-                  </ListItemIcon>
-                  My Lists
-                </ListItem>
-              </Link>
-            </MenuItem>
-            <Divider />
-            <MenuItem>
-              <Link href={'/logout'}>
-                <ListItem sx={{ py: 0, px: 1 }}>
-                  <ListItemIcon>
-                    <Logout fontSize="small" />
-                  </ListItemIcon>
-                  Logout
-                </ListItem>
-              </Link>
-            </MenuItem>
-          </>
+          <MenuItem>
+            <Link href={'/logout'}>
+              <ListItem sx={{ py: 0, px: 1 }}>
+                <ListItemIcon>
+                  <Logout fontSize="small" />
+                </ListItemIcon>
+                Logout
+              </ListItem>
+            </Link>
+          </MenuItem>
         ) : (
           <MenuItem>
             <Link href={'/login'}>

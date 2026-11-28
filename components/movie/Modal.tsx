@@ -1,3 +1,4 @@
+import { MediaTypeIcon } from '@/components/movie/MediaTypeIcon';
 import { apiFetch } from '@/helpers/fetch';
 import { TMDBMovieLookup } from '@/types';
 import Image from 'next/image';
@@ -153,8 +154,7 @@ export const MovieModal = ({
                     )}
                   </Paper>
                   <div>
-                    <h3>{title}</h3>
-                    <Box>{id.startsWith('tv:') ? 'TV Show' : 'Movie'}</Box>
+                    <h3><MediaTypeIcon id={id} />{title}</h3>
                     <Box>
                       {releaseDate &&
                         new Date(releaseDate).toLocaleDateString()}

@@ -1,3 +1,4 @@
+import { MediaTypeIcon } from '@/components/movie/MediaTypeIcon';
 import { PosterDisplay } from '@/components/movie/PosterDisplay';
 import { usePickContext } from '@/components/pick/Context';
 import { SaveDropdown } from '@/components/pick/SaveDropdown';
@@ -77,8 +78,8 @@ export const PickedMovie = ({
                 altTitle={`${pickedMovie.title} Poster`}
               />
               <h3>
+                <MediaTypeIcon id={pickedMovie.tmdbId} />
                 {pickedMovie.title}
-                {` (${pickedMovie.tmdbId.startsWith('tv:') ? 'TV Show' : 'Movie'})`}
                 {pickedMovie.releaseDate &&
                   ` (${new Date(pickedMovie.releaseDate).toLocaleDateString()})`}
               </h3>

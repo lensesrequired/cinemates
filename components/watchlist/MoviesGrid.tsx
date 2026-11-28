@@ -1,3 +1,4 @@
+import { MediaTypeIcon } from '@/components/movie/MediaTypeIcon';
 import { MovieModal } from '@/components/movie/Modal';
 import { PosterDisplay } from '@/components/movie/PosterDisplay';
 import { MOVIE_POSTER_DIMENSIONS } from '@/constants';
@@ -242,14 +243,16 @@ export const MoviesGrid = ({
                       />
                     </Box>
                   )}
-                  <Link
-                    className="movie-title"
-                    href={`https://www.themoviedb.org/${movie.tmdbId.startsWith('tv:') ? `tv/${movie.tmdbId.slice(3)}` : `movie/${movie.tmdbId}`}`}
-                    target="_blank"
-                  >
-                    {movie.title}
-                  </Link>
-                  <Box>{movie.tmdbId.startsWith('tv:') ? 'TV Show' : 'Movie'}</Box>
+                  <Box sx={{ pt: 0.5 }}>
+                    <MediaTypeIcon id={movie.tmdbId} />
+                    <Link
+                      className="movie-title"
+                      href={`https://www.themoviedb.org/${movie.tmdbId.startsWith('tv:') ? `tv/${movie.tmdbId.slice(3)}` : `movie/${movie.tmdbId}`}`}
+                      target="_blank"
+                    >
+                      {movie.title}
+                    </Link>
+                  </Box>
                 </Box>
               </Button>
             ) : (
