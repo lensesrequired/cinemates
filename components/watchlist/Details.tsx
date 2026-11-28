@@ -27,6 +27,7 @@ export function WatchlistDetails({
   const [error, setError] = useState<string>('');
   const [watchlist, setWatchlist] = useState<Watchlist>();
   const [movies, setMovies] = useState<WatchlistMovie[]>([]);
+  const [watchedStatusesUnavailable, setWatchedStatusesUnavailable] = useState(false);
   const [showEditModal, setShowEditModal] = useState<boolean>(false);
   const [showInviteCodeModal, setShowInviteCodeModal] =
     useState<boolean>(false);
@@ -52,6 +53,7 @@ export function WatchlistDetails({
     apiFetch(`/api/watchlist/${id}/movies`).then(({ ok, data, error }) => {
       if (ok && data.movies) {
         setMovies(data.movies);
+        setWatchedStatusesUnavailable(data.watchedStatusesUnavailable === true);
       } else {
         setError(error || 'Something went wrong. Please try again.');
       }
@@ -142,11 +144,21 @@ export function WatchlistDetails({
             {error}
           </Alert>
         )}
+        {watchedStatusesUnavailable && (
+          <Alert severity="warning" sx={{ mt: 2 }}>
+            Some watched statuses could not be loaded.
+          </Alert>
+        )}
         <MoviesGrid
           isLoading={isLoadingMovies}
           watchlistId={id}
           movies={movies}
           reloadMovies={retrieveMovies}
+          onWatchedChange={(tmdbId, personalWatched) => {
+            setMovies((current) => current.map((movie) =>
+              movie.tmdbId === tmdbId ? { ...movie, personalWatched } : movie,
+            ));
+          }}
           setError={setError}
         />
       </Box>

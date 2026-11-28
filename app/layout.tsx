@@ -37,7 +37,7 @@ async function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
               elevation={16}
               sx={{
                 py: 1,
-                px: 2,
+                px: 3,
                 m: 1,
                 display: 'flex',
                 justifyContent: 'space-between',

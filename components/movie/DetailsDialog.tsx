@@ -1,9 +1,12 @@
 import { apiFetch } from '@/helpers/fetch';
 import type { MovieDetails, MovieShareField, MovieSummary, MovieViewing, WatchlistMovie } from '@/types';
+import CheckCircleIcon from '@mui/icons-material/CheckCircle';
+import RadioButtonUncheckedIcon from '@mui/icons-material/RadioButtonUnchecked';
 import {
   Alert,
   Button,
   Checkbox,
+  Chip,
   Dialog,
   DialogActions,
   DialogContent,
@@ -100,7 +103,7 @@ function History({ url, username, editable }: { url: string; username: string; e
   );
 }
 
-export function MovieDetailsDialog({ watchlistId, movie, onClose }: { watchlistId: string; movie: WatchlistMovie; onClose: () => void }) {
+export function MovieDetailsDialog({ watchlistId, movie, onClose, onWatchedChange }: { watchlistId: string; movie: WatchlistMovie; onClose: () => void; onWatchedChange: (watched: boolean | undefined) => void }) {
   const url = `/api/watchlist/${encodeURIComponent(watchlistId)}/movie/${encodeURIComponent(movie.tmdbId)}/details`;
   const [details, setDetails] = useState<MovieDetails>();
   const [saving, setSaving] = useState(false);
@@ -139,6 +142,7 @@ export function MovieDetailsDialog({ watchlistId, movie, onClose }: { watchlistI
     });
     if (response.ok) {
       setDetails((current) => current && { ...current, own: response.data });
+      onWatchedChange(response.data.watched);
       setDraft(undefined);
       if (viewingDate) setLastViewingRevision(response.data.revision);
       setViewingDate('');
@@ -240,26 +244,46 @@ export function MovieDetailsDialog({ watchlistId, movie, onClose }: { watchlistI
               </Stack>
               <History key={lastViewingRevision} url={url} username={own.username} editable />
               <Divider />
-              <Typography variant="h6" component="h3">Shared by watchlist members</Typography>
-              {!details.members.length && (
-                <Typography>{details.next === undefined ? 'No other members have shared details yet.' : 'No shared details on this page.'}</Typography>
-              )}
-              {details.members.map((member) => (
-                <Stack key={member.username} spacing={0.5}>
-                  <Typography variant="subtitle1" component="h4">{member.username}</Typography>
-                  {member.rating !== undefined && <Typography>Rating: {member.rating} / 5</Typography>}
-                  {member.notes !== undefined && <Typography sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{member.notes}</Typography>}
-                  {member.priority !== undefined && <Typography>Priority: {member.priority}</Typography>}
-                  {member.watched !== undefined && <Typography>{member.watched ? 'Watched' : 'Not watched'}</Typography>}
-                  {member.history && <History url={url} username={member.username} editable={false} />}
+              <Stack spacing={1}>
+                <Typography variant="subtitle2" component="h3" color="text.secondary">Member details</Typography>
+                {!details.members.length && (
+                  <Typography variant="body2" color="text.secondary">
+                    {details.next === undefined ? 'No other members have shared details yet.' : 'No shared details on this page.'}
+                  </Typography>
+                )}
+                <Stack spacing={1.5} divider={<Divider />}>
+                  {details.members.map((member) => (
+                    <Stack key={member.username} spacing={0.5}>
+                      <Stack direction="row" alignItems="center" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
+                        <Typography variant="subtitle2" component="h4" sx={{ overflowWrap: 'anywhere' }}>{member.username}</Typography>
+                        {member.watched !== undefined && (
+                          <Chip
+                            size="small"
+                            variant="outlined"
+                            color={member.watched ? 'success' : 'default'}
+                            icon={member.watched ? <CheckCircleIcon /> : <RadioButtonUncheckedIcon />}
+                            label={member.watched ? 'Watched' : 'Not watched'}
+                          />
+                        )}
+                      </Stack>
+                      {(member.rating !== undefined || member.priority !== undefined) && (
+                        <Stack direction="row" spacing={2} useFlexGap sx={{ flexWrap: 'wrap' }}>
+                          {member.rating !== undefined && <Typography variant="body2" color="text.secondary">Rating: {member.rating} / 5</Typography>}
+                          {member.priority !== undefined && <Typography variant="body2" color="text.secondary">Priority: {member.priority}</Typography>}
+                        </Stack>
+                      )}
+                      {member.notes !== undefined && <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{member.notes}</Typography>}
+                      {member.history && <History url={url} username={member.username} editable={false} />}
+                    </Stack>
+                  ))}
                 </Stack>
-              ))}
-              {memberError && <Alert severity="error">{memberError}</Alert>}
-              {details.next !== undefined && (
-                <Button disabled={loadingMembers} onClick={() => void loadMembers()}>
-                  {loadingMembers ? 'Loading member details…' : 'Load more member details'}
-                </Button>
-              )}
+                {memberError && <Alert severity="error">{memberError}</Alert>}
+                {details.next !== undefined && (
+                  <Button disabled={loadingMembers} onClick={() => void loadMembers()} sx={{ alignSelf: 'flex-start' }}>
+                    {loadingMembers ? 'Loading member details…' : 'Load more member details'}
+                  </Button>
+                )}
+              </Stack>
             </>
           )}
         </Stack>

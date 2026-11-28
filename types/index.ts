@@ -22,6 +22,7 @@ export type WatchlistMovie = {
   releaseDate?: number;
   dateAdded: number;
   watched?: boolean;
+  personalWatched?: boolean;
 };
 
 export type MovieSummary = {
