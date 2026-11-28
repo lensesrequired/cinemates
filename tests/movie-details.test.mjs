@@ -91,6 +91,19 @@ test('stores TV show details separately from a movie with the same TMDB ID', asy
   assert.equal((await (await GET(request(), context())).json()).own.notes, undefined);
   assert.equal((await GET(request(), context('family', 'tv:550/invalid'))).status, 400);
 });
+test('saves, shares, and clears TV episode progress without accepting invalid values', async () => {
+  const show = context('family', 'tv:550');
+  fixture([anna, sam, movie, key('MOVIE#tv:550', 'LIST#family')], ['anna', 'sam']);
+  for (const progress of [{ season: -1, episode: 1 }, { season: 1, episode: 0 }, { season: 1.5, episode: 1 }]) {
+    assert.equal((await PUT(request('PUT', '', { revision: null, progress, shared: [] }), show)).status, 400);
+  }
+  assert.equal((await PUT(request('PUT', '', { revision: null, progress: { season: 1, episode: 2 }, shared: [] }), context())).status, 400);
+  const saved = await (await PUT(request('PUT', '', { revision: null, progress: { season: 0, episode: 2 }, shared: ['progress'] }), show)).json();
+  assert.deepEqual((await (await GET(request(), show)).json()).own.progress, { season: 0, episode: 2 });
+  assert.deepEqual((await (await GET(request('GET', '', undefined, 'sam'), show)).json()).members[0].progress, { season: 0, episode: 2 });
+  await PUT(request('PUT', '', { revision: saved.revision, shared: [] }), show);
+  assert.equal((await (await GET(request(), show)).json()).own.progress, undefined);
+});
 
 test('keeps personal data across lists and never returns private or former-member fields', async () => {
   fixture([
@@ -99,7 +112,7 @@ test('keeps personal data across lists and never returns private or former-membe
     { ...key('MOVIE#550', 'USER#lee'), notes: { S: 'left the list' }, shared: { SS: ['notes'] } },
   ]);
   assert.deepEqual((await (await GET(request(), context())).json()).own.shared, [
-    'rating', 'notes', 'priority', 'watched', 'history',
+    'rating', 'notes', 'priority', 'watched', 'progress', 'history',
   ]);
   const save = await PUT(request('PUT', '', { revision: null, username: 'sam', notes: 'mine', watched: false, shared: [] }), context());
   assert.equal(save.status, 200);

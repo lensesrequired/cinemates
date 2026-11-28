@@ -30,6 +30,7 @@ export type MovieSummary = {
   notes?: string;
   priority?: 'low' | 'medium' | 'high';
   watched?: boolean;
+  progress?: { season: number; episode: number };
 };
 
 export type MovieShareField = keyof MovieSummary | 'history';

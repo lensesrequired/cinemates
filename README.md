@@ -65,6 +65,8 @@ save to hide them. Watchlist posters show only your own watched status:
 **Watched**, **Not watched**, or no badge if unset. Edit it in the details panel.
 If some watched statuses cannot be loaded, the titles remain visible and
 the watchlist shows a warning.
+For TV shows, record the last season and episode watched in the details panel.
+Progress can be cleared or marked private independently of watched status.
 
 Enter an optional **Viewing date** before clicking **Save details** to log a
 viewing and save your details and privacy choices together.

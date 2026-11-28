@@ -31,6 +31,7 @@ const privacyLabels = {
   notes: 'Note',
   priority: 'Priority',
   watched: 'Watched status',
+  progress: 'TV progress',
   history: 'Viewing history',
 } satisfies Record<MovieShareField, string>;
 
@@ -113,13 +114,22 @@ export function MovieDetailsDialog({ watchlistId, movie, onClose, onWatchedChang
   const [memberError, setMemberError] = useState('');
 
   const [draft, setDraft] = useState<MovieDetails['own']>();
+  const [season, setSeason] = useState('');
+  const [episode, setEpisode] = useState('');
+  const [editingProgress, setEditingProgress] = useState(false);
   const [viewingDate, setViewingDate] = useState('');
   const [lastViewingRevision, setLastViewingRevision] = useState<string>();
   useEffect(() => {
     const controller = new AbortController();
     apiFetch(url, { signal: controller.signal }).then((response) => {
       if (controller.signal.aborted) return;
-      if (response.ok) setDetails(response.data);
+      if (response.ok) {
+        setDetails(response.data);
+        const progress = response.data.own.progress;
+        setSeason(progress ? String(progress.season) : '');
+        setEpisode(progress ? String(progress.episode) : '');
+        setEditingProgress(Boolean(progress));
+      }
       else setError(response.error ?? 'Could not load movie details');
     });
     return () => controller.abort();
@@ -138,7 +148,11 @@ export function MovieDetailsDialog({ watchlistId, movie, onClose, onWatchedChang
     setError('');
     const response = await apiFetch(url, {
       method: 'PUT',
-      body: JSON.stringify({ ...own, viewingDate: viewingDate || undefined }),
+      body: JSON.stringify({
+        ...own,
+        progress: editingProgress ? { season: Number(season), episode: Number(episode) } : undefined,
+        viewingDate: viewingDate || undefined,
+      }),
     });
     if (response.ok) {
       setDetails((current) => current && { ...current, own: response.data });
@@ -214,6 +228,20 @@ export function MovieDetailsDialog({ watchlistId, movie, onClose, onWatchedChang
                     <FormControlLabel value="false" control={<Radio />} label="Not watched" />
                   </RadioGroup>
                 </FormControl>
+                {movie.tmdbId.startsWith('tv:') && (
+                  <Stack spacing={1}>
+                    <Typography component="h4">Last episode watched</Typography>
+                    <Stack direction="row" spacing={1}>
+                      <TextField label="Season" type="number" value={season} disabled={saving} required={editingProgress}
+                        slotProps={{ htmlInput: { min: 0, step: 1 } }}
+                        onChange={(event) => { setSeason(event.target.value); setEditingProgress(true); setSaved(false); }} />
+                      <TextField label="Episode" type="number" value={episode} disabled={saving} required={editingProgress}
+                        slotProps={{ htmlInput: { min: 1, step: 1 } }}
+                        onChange={(event) => { setEpisode(event.target.value); setEditingProgress(true); setSaved(false); }} />
+                      <Button disabled={saving || !editingProgress} onClick={() => { setSeason(''); setEpisode(''); setEditingProgress(false); setSaved(false); }}>Clear</Button>
+                    </Stack>
+                  </Stack>
+                )}
                 <TextField
                   type="date"
                   label="Viewing date (optional)"
@@ -230,7 +258,7 @@ export function MovieDetailsDialog({ watchlistId, movie, onClose, onWatchedChang
                 <FormControl component="fieldset">
                   <FormLabel component="legend">Keep private</FormLabel>
                   <FormGroup row>
-                    {(Object.keys(privacyLabels) as MovieShareField[]).map((field) => (
+                    {(Object.keys(privacyLabels) as MovieShareField[]).filter((field) => field !== 'progress' || movie.tmdbId.startsWith('tv:')).map((field) => (
                       <FormControlLabel key={field} label={privacyLabels[field]} control={
                         <Checkbox size="small" checked={!own.shared.includes(field)} disabled={saving} onChange={(_, checked) => change({
                           shared: checked ? own.shared.filter((value) => value !== field) : [...own.shared, field],
@@ -265,6 +293,7 @@ export function MovieDetailsDialog({ watchlistId, movie, onClose, onWatchedChang
                             label={member.watched ? 'Watched' : 'Not watched'}
                           />
                         )}
+                      {member.progress && <Typography variant="body2">Last watched: Season {member.progress.season}, Episode {member.progress.episode}</Typography>}
                       </Stack>
                       {(member.rating !== undefined || member.priority !== undefined) && (
                         <Stack direction="row" spacing={2} useFlexGap sx={{ flexWrap: 'wrap' }}>

@@ -15,7 +15,7 @@ import {
 } from '@aws-sdk/client-dynamodb';
 import { NextRequest, NextResponse } from 'next/server';
 
-const summaryFields = ['rating', 'notes', 'priority', 'watched'] as const;
+const summaryFields = ['rating', 'notes', 'priority', 'watched', 'progress'] as const;
 const shareFields = [...summaryFields, 'history'] as const;
 const memberPageSize = 10;
 const viewingId = /^\d{4}-\d{2}-\d{2}#[\da-f-]{36}$/;
@@ -82,6 +82,10 @@ function summary(item: Item): MovieSummary {
     notes: item.notes?.S,
     priority: item.priority?.S as MovieSummary['priority'],
     watched: item.watched?.BOOL,
+    progress: item.progress?.M ? {
+      season: Number(item.progress.M.season.N),
+      episode: Number(item.progress.M.episode.N),
+    } : undefined,
   };
 }
 
@@ -202,15 +206,18 @@ export function PUT(request: NextRequest, context: Context) {
   return withMovie(request, context, async ({ pk, username }) => {
     const body = await request.json().catch(() => null);
     if (!body || typeof body !== 'object') return error('Invalid movie details', 400);
-    const { rating, notes, priority, watched, shared, revision, viewingDate } = body;
+    const { rating, notes, priority, watched, progress, shared, revision, viewingDate } = body;
     if (
       (rating !== undefined && (typeof rating !== 'number' || !Number.isInteger(rating * 2) || rating < 0.5 || rating > 5)) ||
       (notes !== undefined && (typeof notes !== 'string' || notes.length > 500)) ||
       (priority !== undefined && !['low', 'medium', 'high'].includes(priority)) ||
       (watched !== undefined && typeof watched !== 'boolean') ||
+      (progress !== undefined && (!pk.startsWith('MOVIE#tv:') || !progress || typeof progress !== 'object' ||
+        !Number.isSafeInteger(progress.season) || progress.season < 0 ||
+        !Number.isSafeInteger(progress.episode) || progress.episode < 1)) ||
       (revision !== null && (typeof revision !== 'string' || revision.length !== 36)) ||
       !Array.isArray(shared) || shared.some((field: MovieShareField) => !shareFields.includes(field))
-    ) return error('Invalid rating, note, priority, watched status, or sharing settings', 400);
+    ) return error('Invalid rating, note, priority, watched status, progress, or sharing settings', 400);
 
     if (viewingDate !== undefined) {
       if (typeof viewingDate !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(viewingDate)) {
@@ -227,6 +234,7 @@ export function PUT(request: NextRequest, context: Context) {
     if (notes?.trim()) item.notes = { S: notes.trim() };
     if (priority !== undefined) item.priority = { S: priority };
     if (watched !== undefined) item.watched = { BOOL: watched };
+    if (progress !== undefined) item.progress = { M: { season: { N: String(progress.season) }, episode: { N: String(progress.episode) } } };
     if (shared.length) item.shared = { SS: [...new Set<MovieShareField>(shared)] };
     item.revision = { S: crypto.randomUUID() };
     const put = {
