@@ -30,6 +30,12 @@ Watchlists support both movies and TV shows. Search for either and add the
 desired title; picks and votes can include both. Existing movie watchlists
 remain available without a database migration.
 
+## Announcements
+
+Add entries to `announcements.json` with a `date` in `YYYY-MM-DD` format, a
+`title`, and a `message`. New entries trigger the unread indicator, including
+multiple releases on the same day. Read status is stored locally in each browser.
+
 ## Basic File Structure
 
 ```

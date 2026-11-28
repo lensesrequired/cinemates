@@ -1,4 +1,5 @@
 import { Providers } from '@/app/providers';
+import { Announcements } from '@/components/Announcements';
 import { ProfileMenu } from '@/components/ProfileMenu';
 import { getAuth } from '@/components/withAuth';
 import type { Metadata } from 'next';
@@ -52,7 +53,10 @@ async function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
                   🍿 CineMates
                 </h1>
               </Link>
-              <ProfileMenu {...authProps} />
+              <Box sx={{ display: 'flex', alignItems: 'center' }}>
+                <Announcements />
+                <ProfileMenu {...authProps} />
+              </Box>
             </Paper>
             {children}
           </div>
