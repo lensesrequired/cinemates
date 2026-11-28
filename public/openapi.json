@@ -802,30 +802,6 @@
           }
         }
       },
-      "post": {
-        "operationId": "post-watchlist-{id}-movie-{movieId}-details",
-        "summary": "",
-        "description": "",
-        "tags": [
-          "Watchlist"
-        ],
-        "parameters": [],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {}
-            }
-          }
-        },
-        "responses": {
-          "400": {
-            "$ref": "#/components/responses/400"
-          },
-          "500": {
-            "$ref": "#/components/responses/500"
-          }
-        }
-      },
       "delete": {
         "operationId": "delete-watchlist-{id}-movie-{movieId}-details",
         "summary": "",

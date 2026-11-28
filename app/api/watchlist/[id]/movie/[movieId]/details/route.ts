@@ -10,6 +10,8 @@ import {
   GetItemCommand,
   PutItemCommand,
   QueryCommand,
+  TransactionCanceledException,
+  TransactWriteItemsCommand,
 } from '@aws-sdk/client-dynamodb';
 import { NextRequest, NextResponse } from 'next/server';
 
@@ -200,15 +202,25 @@ export function PUT(request: NextRequest, context: Context) {
   return withMovie(request, context, async ({ pk, username }) => {
     const body = await request.json().catch(() => null);
     if (!body || typeof body !== 'object') return error('Invalid movie details', 400);
-    const { rating, notes, priority, watched, shared, revision } = body;
+    const { rating, notes, priority, watched, shared, revision, viewingDate } = body;
     if (
-      (rating !== undefined && (!Number.isInteger(rating) || rating < 1 || rating > 5)) ||
+      (rating !== undefined && (typeof rating !== 'number' || !Number.isInteger(rating * 2) || rating < 0.5 || rating > 5)) ||
       (notes !== undefined && (typeof notes !== 'string' || notes.length > 500)) ||
       (priority !== undefined && !['low', 'medium', 'high'].includes(priority)) ||
       (watched !== undefined && typeof watched !== 'boolean') ||
       (revision !== null && (typeof revision !== 'string' || revision.length !== 36)) ||
       !Array.isArray(shared) || shared.some((field: MovieShareField) => !shareFields.includes(field))
     ) return error('Invalid rating, note, priority, watched status, or sharing settings', 400);
+
+    if (viewingDate !== undefined) {
+      if (typeof viewingDate !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(viewingDate)) {
+        return error('Enter a valid viewing date', 400);
+      }
+      const parsed = new Date(viewingDate);
+      if (Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== viewingDate) {
+        return error('Enter a valid viewing date', 400);
+      }
+    }
 
     const item: Item = key(pk, userKey(username));
     if (rating !== undefined) item.rating = { N: String(rating) };
@@ -217,51 +229,33 @@ export function PUT(request: NextRequest, context: Context) {
     if (watched !== undefined) item.watched = { BOOL: watched };
     if (shared.length) item.shared = { SS: [...new Set<MovieShareField>(shared)] };
     item.revision = { S: crypto.randomUUID() };
+    const put = {
+      TableName: TABLE_NAME,
+      Item: item,
+      ConditionExpression: revision === null ? 'attribute_not_exists(#revision)' : '#revision = :revision',
+      ExpressionAttributeNames: { '#revision': 'revision' },
+      ...(revision === null ? {} : { ExpressionAttributeValues: { ':revision': { S: revision } } }),
+    };
     try {
-      await dbclient.send(new PutItemCommand(createParams({
-        Item: item,
-        ConditionExpression: revision === null ? 'attribute_not_exists(#revision)' : '#revision = :revision',
-        ExpressionAttributeNames: { '#revision': 'revision' },
-        ...(revision === null ? {} : { ExpressionAttributeValues: { ':revision': { S: revision } } }),
-      })));
+      if (viewingDate !== undefined) {
+        const sk = `${historyPrefix(username)}${viewingDate}#${crypto.randomUUID()}`;
+        await dbclient.send(new TransactWriteItemsCommand({
+          TransactItems: [
+            { Put: put },
+            { Put: { TableName: TABLE_NAME, Item: { ...key(pk, sk), date: { S: viewingDate } } } },
+          ],
+        }));
+      } else {
+        await dbclient.send(new PutItemCommand(put));
+      }
     } catch (err) {
-      if (err instanceof ConditionalCheckFailedException) {
+      if (err instanceof ConditionalCheckFailedException ||
+          (err instanceof TransactionCanceledException && err.CancellationReasons?.[0]?.Code === 'ConditionalCheckFailed')) {
         return error('Details changed in another tab. Reopen this movie before saving again.', 409);
       }
       throw err;
     }
     return privateResponse({ ...summary(item), username, shared: sharing(item), revision: item.revision.S });
-  });
-}
-
-export function POST(request: NextRequest, context: Context) {
-  return withMovie(request, context, async ({ pk, username }) => {
-    const body = await request.json().catch(() => null);
-    const date = body?.date;
-    if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
-      return error('Enter a valid viewing date', 400);
-    }
-    const parsed = new Date(date);
-    if (Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== date) {
-      return error('Enter a valid viewing date', 400);
-    }
-    const sk = userKey(username);
-    if (!(await get(pk, sk)).Item) {
-      const shared = await defaultSharing(pk, username);
-      try {
-        await dbclient.send(new PutItemCommand(createParams({
-          Item: { ...key(pk, sk), shared: { SS: shared } },
-          ConditionExpression: 'attribute_not_exists(PK)',
-        })));
-      } catch (err) {
-        if (!(err instanceof ConditionalCheckFailedException)) throw err;
-      }
-    }
-    const id = `${date}#${crypto.randomUUID()}`;
-    await dbclient.send(new PutItemCommand(createParams({
-      Item: { ...key(pk, historyPrefix(username) + id), date: { S: date } },
-    })));
-    return privateResponse({ id, date });
   });
 }
 

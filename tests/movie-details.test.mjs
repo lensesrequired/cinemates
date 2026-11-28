@@ -1,4 +1,4 @@
-import { ConditionalCheckFailedException } from '@aws-sdk/client-dynamodb';
+import { ConditionalCheckFailedException, TransactionCanceledException } from '@aws-sdk/client-dynamodb';
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import { afterEach, mock, test } from 'node:test';
@@ -13,7 +13,7 @@ registerHooks({
 });
 
 const { NextRequest } = await import('next/server.js');
-const { GET, PUT, POST, DELETE } = await import('../app/api/watchlist/[id]/movie/[movieId]/details/route.ts');
+const { GET, PUT, DELETE } = await import('../app/api/watchlist/[id]/movie/[movieId]/details/route.ts');
 const { dbclient, TABLE_NAME } = await import('../server/dynamodb.ts');
 
 const key = (pk, sk) => ({ PK: { S: pk }, SK: { S: sk } });
@@ -28,20 +28,25 @@ afterEach(() => mock.restoreAll());
 function fixture(initial, roster = ['lee', 'sam']) {
   const rows = new Map(initial.map((item) => [`${item.PK.S}\n${item.SK.S}`, item]));
   const find = (item) => `${item.PK.S}\n${item.SK.S}`;
+  const conflicts = (put) => put.ConditionExpression &&
+    rows.get(find(put.Item))?.revision?.S !== put.ExpressionAttributeValues?.[':revision']?.S;
   mock.method(dbclient, 'send', async (command) => {
     const input = command.input;
     switch (command.constructor.name) {
       case 'GetItemCommand': return { Item: rows.get(find(input.Key)) };
       case 'PutItemCommand':
-        const existing = rows.get(find(input.Item));
-        const conflict = input.ConditionExpression === 'attribute_not_exists(PK)'
-          ? existing
-          : input.ConditionExpression && existing?.revision?.S !== input.ExpressionAttributeValues?.[':revision']?.S;
-        if (conflict) {
-          throw new ConditionalCheckFailedException({ $metadata: {} });
-        }
+        if (conflicts(input)) throw new ConditionalCheckFailedException({ $metadata: {} });
         rows.set(find(input.Item), input.Item);
         return {};
+      case 'TransactWriteItemsCommand': {
+        const puts = input.TransactItems.map(({ Put }) => Put);
+        const reasons = puts.map((put) => ({ Code: conflicts(put) ? 'ConditionalCheckFailed' : 'None' }));
+        if (reasons.some(({ Code }) => Code !== 'None')) {
+          throw new TransactionCanceledException({ $metadata: {}, CancellationReasons: reasons });
+        }
+        for (const put of puts) rows.set(find(put.Item), put.Item);
+        return {};
+      }
       case 'DeleteItemCommand': rows.delete(find(input.Key)); return {};
       case 'BatchGetItemCommand': {
         const keys = input.RequestItems[TABLE_NAME].Keys;
@@ -66,6 +71,17 @@ function fixture(initial, roster = ['lee', 'sam']) {
 const anna = key('USER#anna', 'LIST#family');
 const movie = key('MOVIE#550', 'LIST#family');
 const sam = key('USER#sam', 'LIST#family');
+
+test('saves half-star ratings and rejects invalid increments and bounds', async () => {
+  fixture([anna, movie]);
+  for (const rating of [0, 0.25, 1.1, 5.5, '3.5']) {
+    assert.equal((await PUT(request('PUT', '', { revision: null, rating, shared: [] }), context())).status, 400);
+  }
+  const save = await PUT(request('PUT', '', { revision: null, rating: 0.5, shared: ['rating'] }), context());
+  assert.equal(save.status, 200);
+  assert.equal((await save.json()).rating, 0.5);
+  assert.equal((await (await GET(request(), context())).json()).own.rating, 0.5);
+});
 
 test('stores TV show details separately from a movie with the same TMDB ID', async () => {
   fixture([anna, movie, key('MOVIE#tv:550', 'LIST#family')]);
@@ -104,12 +120,16 @@ test('keeps viewing history private, validates dates, and only removes the calle
   ]);
   assert.equal((await GET(request('GET', '?history=sam'), context())).status, 403);
   assert.ok(!(await (await GET(request('GET', '', undefined, 'sam'), context())).json()).own.shared.includes('history'));
-  assert.equal((await POST(request('POST', '', { date: '2026-02-29' }), context())).status, 400);
-  const viewing = await (await POST(request('POST', '', { date: '2024-02-29' }), context())).json();
-  assert.deepEqual((await (await GET(request('GET', '?history=anna'), context())).json()).viewings, [viewing]);
+  const save = (body) => PUT(request('PUT', '', body), context());
+  assert.equal((await save({ shared: ['history'], revision: null, viewingDate: '2026-02-29' })).status, 400);
+  const first = await save({ shared: ['history'], revision: null, viewingDate: '2024-02-29' });
+  assert.equal(first.status, 200);
+  const { revision } = await first.json();
+  const { viewings: [viewing] } = await (await GET(request('GET', '?history=anna'), context())).json();
+  assert.equal(viewing.date, '2024-02-29');
   assert.deepEqual((await (await GET(request('GET', '?history=anna', undefined, 'sam'), context())).json()).viewings, [viewing]);
-  await PUT(request('PUT', '', { shared: [], revision: null }), context());
-  assert.equal((await POST(request('POST', '', { date: '2025-10-01' }), context())).status, 200);
+  assert.equal((await save({ shared: [], revision, viewingDate: '2025-10-01' })).status, 200);
+  assert.equal((await save({ shared: ['history'], revision, viewingDate: '2025-11-01' })).status, 409);
   assert.equal((await GET(request('GET', '?history=anna', undefined, 'sam'), context())).status, 403);
   await DELETE(request('DELETE', `?${new URLSearchParams({ viewing: samId })}`), context());
   const shared = await PUT(request('PUT', '', { shared: ['history'], revision: null }, 'sam'), context());

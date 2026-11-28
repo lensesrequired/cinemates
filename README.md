@@ -47,12 +47,15 @@ Read more about the structure of the `app` directory [here](https://nextjs.org/d
 
 ## Personal movie and TV show details
 
-Open **Movie details** or **TV show details** from a watchlist poster to rate it from one to five
-stars, add a note, set priority or watched status, or log viewing dates. These details follow
+Open **Movie details** or **TV show details** from a watchlist poster to rate it from half a star to five
+stars in half-star increments, add a note, set priority or watched status, or log viewing dates. These details follow
 you across lists. New details are shared with current members of watchlists
 that contain the title by default. Select fields under **Keep private** and
 save to hide them. Existing privacy settings and the list-wide watched marker
 are unchanged.
+
+Enter an optional **Viewing date** before clicking **Save details** to log a
+viewing and save your details and privacy choices together.
 
 Summaries use `PK=MOVIE#<tmdbId>`, `SK=USER#<username>` and are read only when the
 panel opens. Large lists show member details in groups of ten; use **Load more

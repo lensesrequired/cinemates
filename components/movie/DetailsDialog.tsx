@@ -31,15 +31,9 @@ const privacyLabels = {
   history: 'Viewing history',
 } satisfies Record<MovieShareField, string>;
 
-function History({ url, username, editable, privacyPending = false }: {
-  url: string;
-  username: string;
-  editable: boolean;
-  privacyPending?: boolean;
-}) {
+function History({ url, username, editable }: { url: string; username: string; editable: boolean }) {
   const [viewings, setViewings] = useState<MovieViewing[]>([]);
   const [next, setNext] = useState<string>();
-  const [date, setDate] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [open, setOpen] = useState(false);
@@ -62,20 +56,6 @@ function History({ url, username, editable, privacyPending = false }: {
     setBusy(true);
     setError('');
     await read(before);
-    setBusy(false);
-  };
-
-  const save = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (privacyPending) return;
-    setBusy(true);
-    setError('');
-    const response = await apiFetch(url, { method: 'POST', body: JSON.stringify({ date }) });
-    if (!response.ok) setError(response.error ?? 'Could not log viewing');
-    else {
-      setDate('');
-      await read();
-    }
     setBusy(false);
   };
 
@@ -114,13 +94,6 @@ function History({ url, username, editable, privacyPending = false }: {
           ))}
           {next && <Button disabled={busy} onClick={() => void load(next)}>Load older viewings</Button>}
           {!loaded && error && <Button disabled={busy} onClick={() => void load()}>Retry</Button>}
-          {privacyPending && <Typography>Save your history privacy change before logging a viewing.</Typography>}
-          {editable && (
-            <Stack component="form" direction="row" spacing={1} onSubmit={save}>
-              <TextField type="date" label="Viewing date" slotProps={{ inputLabel: { shrink: true } }} required value={date} onChange={(event) => setDate(event.target.value)} />
-              <Button type="submit" disabled={busy || !date || privacyPending}>Log viewing</Button>
-            </Stack>
-          )}
         </>
       )}
     </Stack>
@@ -137,6 +110,8 @@ export function MovieDetailsDialog({ watchlistId, movie, onClose }: { watchlistI
   const [memberError, setMemberError] = useState('');
 
   const [draft, setDraft] = useState<MovieDetails['own']>();
+  const [viewingDate, setViewingDate] = useState('');
+  const [lastViewingRevision, setLastViewingRevision] = useState<string>();
   useEffect(() => {
     const controller = new AbortController();
     apiFetch(url, { signal: controller.signal }).then((response) => {
@@ -158,10 +133,15 @@ export function MovieDetailsDialog({ watchlistId, movie, onClose }: { watchlistI
     setSaving(true);
     setSaved(false);
     setError('');
-    const response = await apiFetch(url, { method: 'PUT', body: JSON.stringify(own) });
+    const response = await apiFetch(url, {
+      method: 'PUT',
+      body: JSON.stringify({ ...own, viewingDate: viewingDate || undefined }),
+    });
     if (response.ok) {
       setDetails((current) => current && { ...current, own: response.data });
       setDraft(undefined);
+      if (viewingDate) setLastViewingRevision(response.data.revision);
+      setViewingDate('');
       setSaved(true);
     } else setError(response.error ?? 'Could not save movie details');
     setSaving(false);
@@ -202,6 +182,7 @@ export function MovieDetailsDialog({ watchlistId, movie, onClose }: { watchlistI
                   <Stack direction="row" spacing={1} alignItems="center">
                     <Rating
                       name="movie-rating"
+                      precision={0.5}
                       value={own.rating ?? null}
                       emptyLabelText="Not rated"
                       disabled={saving}
@@ -229,6 +210,18 @@ export function MovieDetailsDialog({ watchlistId, movie, onClose }: { watchlistI
                     <FormControlLabel value="false" control={<Radio />} label="Not watched" />
                   </RadioGroup>
                 </FormControl>
+                <TextField
+                  type="date"
+                  label="Viewing date (optional)"
+                  helperText="Leave blank if you’re not logging a viewing."
+                  slotProps={{ inputLabel: { shrink: true } }}
+                  value={viewingDate}
+                  disabled={saving}
+                  onChange={(event) => {
+                    setViewingDate(event.target.value);
+                    setSaved(false);
+                  }}
+                />
                 <TextField label="Note" multiline minRows={2} value={own.notes ?? ''} disabled={saving} slotProps={{ htmlInput: { maxLength: 500 } }} onChange={(event) => change({ notes: event.target.value })} />
                 <FormControl component="fieldset">
                   <FormLabel component="legend">Keep private</FormLabel>
@@ -245,12 +238,7 @@ export function MovieDetailsDialog({ watchlistId, movie, onClose }: { watchlistI
                 <Button type="submit" variant="contained" disabled={saving} sx={{ alignSelf: 'flex-start' }}>Save details</Button>
                 {saved && <Alert severity="success">Details saved.</Alert>}
               </Stack>
-              <History
-                url={url}
-                username={own.username}
-                editable
-                privacyPending={own.shared.includes('history') !== details.own.shared.includes('history')}
-              />
+              <History key={lastViewingRevision} url={url} username={own.username} editable />
               <Divider />
               <Typography variant="h6" component="h3">Shared by watchlist members</Typography>
               {!details.members.length && (
