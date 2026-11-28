@@ -1,30 +1,33 @@
-const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const Module = require('node:module');
-const path = require('node:path');
-const { test } = require('node:test');
-const ts = require('typescript');
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import Module, { createRequire } from 'node:module';
+import path from 'node:path';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import ts from 'typescript';
+
+const load = createRequire(import.meta.url);
 
 // Load the project's TypeScript routes and path aliases without a test runner.
-const root = path.resolve(__dirname, '../../..');
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const resolveFilename = Module._resolveFilename;
 Module._resolveFilename = function (request, parent, ...args) {
   return resolveFilename.call(this, request.startsWith('@/') ? path.join(root, request.slice(2)) : request, parent, ...args);
 };
-require.extensions['.ts'] = (module, filename) => {
+load.extensions['.ts'] = (module, filename) => {
   const source = fs.readFileSync(filename, 'utf8');
   module._compile(ts.transpileModule(source, {
     compilerOptions: { module: ts.ModuleKind.CommonJS, esModuleInterop: true },
   }).outputText, filename);
 };
 
-const { NextRequest } = require('next/server');
-const { dbclient, TABLE_NAME } = require('../../../server/dynamodb.ts');
-const { PUT: add } = require('./[id]/movie/route.ts');
-const { GET: list } = require('./[id]/movies/route.ts');
-const { POST: remove } = require('./[id]/movies/delete/route.ts');
-const { PUT: vote, GET: readVotes } = require('./[id]/pick/[pickId]/vote/route.ts');
-const { PickOption } = require('../../../constants.ts');
+const { NextRequest } = load('next/server');
+const { dbclient, TABLE_NAME } = load('../../../server/dynamodb.ts');
+const { PUT: add } = load('./[id]/movie/route.ts');
+const { GET: list } = load('./[id]/movies/route.ts');
+const { POST: remove } = load('./[id]/movies/delete/route.ts');
+const { PUT: vote, GET: readVotes } = load('./[id]/pick/[pickId]/vote/route.ts');
+const { PickOption } = load('../../../constants.ts');
 
 const request = (method, body) => new NextRequest('http://localhost/api', {
   method,
