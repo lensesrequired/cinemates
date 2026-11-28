@@ -760,6 +760,66 @@
         }
       }
     },
+    "/watchlist/{id}/movie/{movieId}/details": {
+      "get": {
+        "operationId": "get-watchlist-{id}-movie-{movieId}-details",
+        "summary": "",
+        "description": "",
+        "tags": [
+          "Watchlist"
+        ],
+        "parameters": [],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "500": {
+            "$ref": "#/components/responses/500"
+          }
+        }
+      },
+      "put": {
+        "operationId": "put-watchlist-{id}-movie-{movieId}-details",
+        "summary": "",
+        "description": "",
+        "tags": [
+          "Watchlist"
+        ],
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          }
+        },
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "500": {
+            "$ref": "#/components/responses/500"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "delete-watchlist-{id}-movie-{movieId}-details",
+        "summary": "",
+        "description": "",
+        "tags": [
+          "Watchlist"
+        ],
+        "parameters": [],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "500": {
+            "$ref": "#/components/responses/500"
+          }
+        }
+      }
+    },
     "/watchlist/{id}/pick/{pickId}/vote": {
       "get": {
         "operationId": "get-watchlist-{id}-pick-{pickId}-vote",

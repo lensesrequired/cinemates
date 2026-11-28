@@ -1,9 +1,8 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
-import { AttributeValue } from '@aws-sdk/client-dynamodb/dist-types/models/models_0';
+import { type AttributeValue, DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { fromEnv } from '@aws-sdk/credential-providers';
 
-require('dotenv').config();
+import 'dotenv/config';
 
 export const dbclient = new DynamoDBClient({
   credentials: fromEnv(),

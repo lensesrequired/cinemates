@@ -1,10 +1,11 @@
+import { MovieDetailsDialog } from '@/components/movie/DetailsDialog';
 import { MediaTypeIcon } from '@/components/movie/MediaTypeIcon';
 import { MovieModal } from '@/components/movie/Modal';
 import { PosterDisplay } from '@/components/movie/PosterDisplay';
 import { MOVIE_POSTER_DIMENSIONS } from '@/constants';
 import { apiFetch } from '@/helpers/fetch';
 import { WatchlistMovie } from '@/types';
-import { MouseEvent, useState } from 'react';
+import { useState } from 'react';
 import AddIcon from '@mui/icons-material/Add';
 import CheckBoxIcon from '@mui/icons-material/CheckBox';
 import CheckBoxOutlineBlankIcon from '@mui/icons-material/CheckBoxOutlineBlank';
@@ -12,7 +13,7 @@ import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import DeleteIcon from '@mui/icons-material/Delete';
 import VisibilityIcon from '@mui/icons-material/Visibility';
 import VisibilityOffIcon from '@mui/icons-material/VisibilityOff';
-import { Box, Button, Fab, Grid, Link, Skeleton } from '@mui/material';
+import { Box, Button, Fab, Grid, IconButton, Link, Skeleton, Typography } from '@mui/material';
 
 type MoviesGridProps = {
   isLoading?: boolean;
@@ -33,15 +34,12 @@ export const MoviesGrid = ({
   const [isDeleting, setIsDeleting] = useState<boolean>(false);
   const [isUpdating, setIsUpdating] = useState<boolean>(false);
   const [showMovieModal, setShowMovieModal] = useState<boolean>(false);
+  const [detailsMovie, setDetailsMovie] = useState<WatchlistMovie>();
 
-  const onMovieClick = (e: MouseEvent, id: string) => {
-    if ((e.target as Element).tagName.toLowerCase() !== 'a') {
-      if (selected.includes(id)) {
-        setSelected(selected.filter((item) => item !== id));
-      } else {
-        setSelected([...selected, id]);
-      }
-    }
+  const toggleSelection = (id: string) => {
+    setSelected((current) =>
+      current.includes(id) ? current.filter((item) => item !== id) : [...current, id],
+    );
   };
 
   const onSelect = () => {
@@ -95,6 +93,13 @@ export const MoviesGrid = ({
           onSuccess={reloadMovies}
         />
       )}
+      {detailsMovie && (
+        <MovieDetailsDialog
+          watchlistId={watchlistId}
+          movie={detailsMovie}
+          onClose={() => setDetailsMovie(undefined)}
+        />
+      )}
       <Box
         sx={{
           display: 'flex',
@@ -134,7 +139,7 @@ export const MoviesGrid = ({
             <DeleteIcon />
           </Fab>
           <Fab
-            aria-label="select"
+            aria-label="Toggle shared watched status"
             color="secondary"
             disabled={selected.length !== 1 || isUpdating}
             onClick={onWatch}
@@ -151,110 +156,44 @@ export const MoviesGrid = ({
         {(isLoading ? Array(6).fill(null) : movies).map((movie, index) => (
           <Grid key={`watchlist-${movie?.tmdbId || index}`}>
             {movie ? (
-              <Button
-                onClick={(e) => {
-                  onMovieClick(e, movie.tmdbId);
-                }}
-                sx={{
-                  '& .movie-title': {
-                    zIndex: '1000',
-                  },
-                  '& .select-box,& .watched-box': {
-                    width: '100%',
-                    position: 'absolute',
-                    top: '0',
-                    left: '0',
-                  },
-                  '.unselected': {
-                    display: 'none',
-                  },
-                  '&:hover': {
-                    '.overlay': {
-                      backgroundColor: 'grey.700',
-                      opacity: 0.66,
-                      borderRadius: '3px',
-                    },
-                    '.unselected': {
-                      display: 'inline',
-                      mt: 0.25,
-                      ml: 0.25,
-                    },
-                  },
-                  '&.watched': {
-                    opacity: 0.9,
-                  },
-                }}
-                className={
-                  (selected.includes(movie.tmdbId) ? 'selected' : '') +
-                  (movie.watched ? ' watched' : '')
-                }
-              >
-                <Box
-                  sx={{
-                    width: `${MOVIE_POSTER_DIMENSIONS.width}px`,
-                    textAlign: 'center',
-                    textTransform: 'initial',
-                  }}
+              <Box sx={{ position: 'relative', width: MOVIE_POSTER_DIMENSIONS.width + 16 }}>
+                <Button
+                  aria-label={`${movie.tmdbId.startsWith('tv:') ? 'TV show' : 'Movie'} details: ${movie.title}`}
+                  onClick={() => setDetailsMovie(movie)}
+                  sx={{ width: '100%', display: 'block', textTransform: 'none' }}
                 >
                   <PosterDisplay
                     src={`https://image.tmdb.org/t/p/w500/${movie.posterPath}`}
                     altTitle={`${movie.title} poster image`}
                   />
-                  <Box
-                    sx={{
-                      display: 'absolute',
-                      textAlign: 'left',
-                      pt: 1.5,
-                      pl: 1.75,
-                    }}
-                    className="select-box"
+                </Button>
+                <Box sx={{ textAlign: 'center', pt: 0.5 }}>
+                  <MediaTypeIcon id={movie.tmdbId} />
+                  <Link
+                    href={`https://www.themoviedb.org/${movie.tmdbId.startsWith('tv:') ? `tv/${movie.tmdbId.slice(3)}` : `movie/${movie.tmdbId}`}`}
+                    target="_blank"
                   >
-                    {selected.includes(movie.tmdbId) ? (
-                      <CheckBoxIcon
-                        color="secondary"
-                        sx={{
-                          background: 'radial-gradient(#000, transparent)',
-                        }}
-                      />
-                    ) : (
-                      <CheckBoxOutlineBlankIcon
-                        className="unselected"
-                        htmlColor="#fff"
-                        fontSize="small"
-                      />
-                    )}
-                  </Box>
-                  {movie.watched && (
-                    <Box
-                      sx={{
-                        display: 'absolute',
-                        textAlign: 'right',
-                        pt: 1.5,
-                        pr: 1.75,
-                      }}
-                      className="watched-box"
-                    >
-                      <CheckCircleIcon
-                        color="secondary"
-                        sx={{
-                          background:
-                            'radial-gradient(#555, #555, #555, transparent, transparent)',
-                        }}
-                      />
-                    </Box>
-                  )}
-                  <Box sx={{ pt: 0.5 }}>
-                    <MediaTypeIcon id={movie.tmdbId} />
-                    <Link
-                      className="movie-title"
-                      href={`https://www.themoviedb.org/${movie.tmdbId.startsWith('tv:') ? `tv/${movie.tmdbId.slice(3)}` : `movie/${movie.tmdbId}`}`}
-                      target="_blank"
-                    >
-                      {movie.title}
-                    </Link>
-                  </Box>
+                    <Typography component="span">{movie.title}</Typography>
+                  </Link>
                 </Box>
-              </Button>
+                <IconButton
+                  aria-label={`Select ${movie.title}`}
+                  aria-pressed={selected.includes(movie.tmdbId)}
+                  onClick={() => toggleSelection(movie.tmdbId)}
+                  color={selected.includes(movie.tmdbId) ? 'secondary' : 'default'}
+                  sx={{ position: 'absolute', top: 8, left: 8, bgcolor: 'background.paper' }}
+                >
+                  {selected.includes(movie.tmdbId) ? <CheckBoxIcon /> : <CheckBoxOutlineBlankIcon />}
+                </IconButton>
+                {movie.watched && (
+                  <CheckCircleIcon
+                    role="img"
+                    aria-label="Marked watched for this list"
+                    color="secondary"
+                    sx={{ position: 'absolute', top: 14, right: 14, pointerEvents: 'none', bgcolor: 'background.paper', borderRadius: '50%' }}
+                  />
+                )}
+              </Box>
             ) : (
               <Box sx={{ p: 1 }}>
                 <Skeleton

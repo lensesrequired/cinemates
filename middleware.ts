@@ -36,6 +36,7 @@ export const config = {
     '/api/watchlist/:id/invite',
     '/api/watchlist/:id/members',
     '/api/watchlist/:id/movie',
+    '/api/watchlist/:id/movie/:movieId/details',
     '/api/watchlist/:id/movies',
     '/api/watchlist/:id/movies/delete',
     '/api/watchlist/:id/pick',

@@ -24,6 +24,23 @@ export type WatchlistMovie = {
   watched?: boolean;
 };
 
+export type MovieSummary = {
+  rating?: number;
+  notes?: string;
+  priority?: 'low' | 'medium' | 'high';
+  watched?: boolean;
+};
+
+export type MovieShareField = keyof MovieSummary | 'history';
+
+export type MovieDetails = {
+  own: MovieSummary & { shared: MovieShareField[]; username: string; revision: string | null };
+  members: (MovieSummary & { username: string; history: boolean })[];
+  next?: number;
+};
+
+export type MovieViewing = { id: string; date: string };
+
 export type TMDBMovieLookup = {
   id: string;
   overview: string;
