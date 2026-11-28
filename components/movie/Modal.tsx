@@ -1,3 +1,4 @@
+import { MediaTypeIcon } from '@/components/movie/MediaTypeIcon';
 import { apiFetch } from '@/helpers/fetch';
 import { TMDBMovieLookup } from '@/types';
 import Image from 'next/image';
@@ -29,15 +30,17 @@ export const MovieModal = ({
   const [year, setYear] = useState<string>('');
   const [error, setError] = useState<string>('');
   const [results, setResults] = useState<TMDBMovieLookup[]>([]);
-  const [selected, setSelected] = useState<number | null>(null);
+  const [selected, setSelected] = useState<string | null>(null);
 
   const onSearch = () => {
+    setSelected(null);
     const params = new URLSearchParams();
     params.set('search', search);
     if (year) {
       params.set('year', year);
     }
     apiFetch(`/api/movie?${params.toString()}`).then(({ ok, data, error }) => {
+      setSelected(null);
       if (ok && data) {
         setError('');
         const { results } = data;
@@ -55,10 +58,10 @@ export const MovieModal = ({
   };
 
   const onAddMovie = async () => {
-    if (selected || selected === 0) {
+    if (selected !== null) {
       apiFetch(`/api/watchlist/${watchlistId}/movie`, {
         method: 'put',
-        body: JSON.stringify(results[selected]),
+        body: JSON.stringify(results.find(({ id }) => id === selected)),
       }).then(({ ok, data, error }) => {
         if (ok && data.success) {
           onSuccess();
@@ -68,13 +71,13 @@ export const MovieModal = ({
         }
       });
     } else {
-      setError('No movie selected.');
+      setError('No movie or TV show selected.');
     }
   };
 
   return (
     <Dialog open onClose={onClose} aria-labelledby="search-dialog-title">
-      <DialogTitle id="search-dialog-title">Movie Search</DialogTitle>
+      <DialogTitle id="search-dialog-title">Movie and TV Show Search</DialogTitle>
       <DialogContent>
         <Box
           sx={{
@@ -114,7 +117,7 @@ export const MovieModal = ({
         {Boolean(results.length) && (
           <Box sx={{ my: 2 }}>
             {results.map(
-              ({ id, title, releaseDate, overview, posterPath }, i) => (
+              ({ id, title, releaseDate, overview, posterPath }) => (
                 <Box
                   key={id}
                   sx={{
@@ -132,9 +135,9 @@ export const MovieModal = ({
                       borderColor: 'action.selected',
                     },
                   }}
-                  className={(selected === i && 'selected') || ''}
+                  className={(selected === id && 'selected') || ''}
                   onClick={() => {
-                    setSelected(selected === i ? null : i);
+                    setSelected(selected === id ? null : id);
                   }}
                 >
                   <Paper
@@ -151,7 +154,7 @@ export const MovieModal = ({
                     )}
                   </Paper>
                   <div>
-                    <h3>{title}</h3>
+                    <h3><MediaTypeIcon id={id} />{title}</h3>
                     <Box>
                       {releaseDate &&
                         new Date(releaseDate).toLocaleDateString()}
@@ -171,7 +174,7 @@ export const MovieModal = ({
           onClick={onAddMovie}
           disabled={selected === null}
         >
-          Add Movie
+          Add Movie or TV Show
         </Button>
       </DialogActions>
     </Dialog>

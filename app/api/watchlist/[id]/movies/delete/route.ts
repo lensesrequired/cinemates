@@ -1,3 +1,4 @@
+import { isMediaId } from '@/helpers/tmdb';
 import { TABLE_NAME, dbclient } from '@/server/dynamodb';
 import { checkHasAccess } from '@/server/watchlist';
 import { BatchWriteItemCommand } from '@aws-sdk/client-dynamodb';
@@ -18,6 +19,10 @@ export async function POST(
       { _message: 'Watchlist does not exist or you do not have access' },
       { status: 403 },
     );
+  }
+
+  if (!Array.isArray(movies) || !movies.every(isMediaId)) {
+    return NextResponse.json({ _message: 'Invalid movie IDs' }, { status: 400 });
   }
 
   return dbclient
