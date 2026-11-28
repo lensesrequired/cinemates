@@ -43,12 +43,12 @@ Read more about the structure of the `app` directory [here](https://nextjs.org/d
 
 ## Personal movie details
 
-Open **Movie details** from a watchlist movie poster to save a personal rating,
-note, priority, or watched status, or to log viewing dates. These details follow
+Open **Movie details** from a watchlist movie poster to rate it from one to five
+stars, add a note, set priority or watched status, or log viewing dates. These details follow
 you across lists. New details are shared with current members of watchlists
-that contain the movie by default. Check **Keep … private** and save to hide
-that field. Existing saved privacy settings stay as they are. The list's shared
-watched marker is separate from your personal status and history.
+that contain the movie by default. Select fields under **Keep private** and
+save to hide them. Existing privacy settings and the list-wide watched marker
+are unchanged.
 
 Summaries use `PK=MOVIE#<tmdbId>`, `SK=USER#<username>` and are read only when the
 panel opens. Large lists show member details in groups of ten; use **Load more

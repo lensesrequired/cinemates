@@ -9,22 +9,26 @@ import {
   DialogContent,
   DialogTitle,
   Divider,
+  FormControl,
+  FormGroup,
   FormControlLabel,
+  FormLabel,
   Link,
   MenuItem,
+  Rating,
   Stack,
   TextField,
   Typography,
 } from '@mui/material';
 import { FormEvent, useEffect, useState } from 'react';
 
-const privacyLabels: Record<MovieShareField, string> = {
-  rating: 'Keep rating private',
-  notes: 'Keep note private',
-  priority: 'Keep priority private',
-  watched: 'Keep watched status private',
-  history: 'Keep viewing history private',
-};
+const privacyLabels = {
+  rating: 'Rating',
+  notes: 'Note',
+  priority: 'Priority',
+  watched: 'Watched status',
+  history: 'Viewing history',
+} satisfies Record<MovieShareField, string>;
 
 function History({ url, username, editable, privacyPending = false }: {
   url: string;
@@ -147,13 +151,6 @@ export function MovieDetailsDialog({ watchlistId, movie, onClose }: { watchlistI
     setSaved(false);
     if (own) setDraft({ ...own, ...fields });
   };
-  const sharing = (field: MovieShareField) => own && (
-    <FormControlLabel label={privacyLabels[field]} control={
-      <Checkbox checked={!own.shared.includes(field)} disabled={saving} onChange={(_, checked) => change({
-        shared: checked ? own.shared.filter((value) => value !== field) : [...own.shared, field],
-      })} />
-    } />
-  );
   const save = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!own) return;
@@ -198,28 +195,46 @@ export function MovieDetailsDialog({ watchlistId, movie, onClose }: { watchlistI
             <>
               <Stack component="form" spacing={1} onSubmit={save}>
                 <Typography variant="h6" component="h3">Your details</Typography>
-                <Typography variant="body2">Saved across watchlists. Unchecked fields are shared with members of lists that contain this movie. Check a field to keep it private, then save.</Typography>
-                <TextField select label="Rating" value={own.rating ?? ''} disabled={saving} onChange={(event) => change({ rating: event.target.value ? Number(event.target.value) : undefined })}>
-                  <MenuItem value="">Not rated</MenuItem>
-                  {[1, 2, 3, 4, 5].map((rating) => <MenuItem key={rating} value={rating}>{rating} / 5</MenuItem>)}
-                </TextField>
-                {sharing('rating')}
-                <TextField label="Note" multiline minRows={2} value={own.notes ?? ''} disabled={saving} slotProps={{ htmlInput: { maxLength: 500 } }} onChange={(event) => change({ notes: event.target.value })} />
-                {sharing('notes')}
+                <Typography variant="body2">Shared with members of watchlists containing this movie unless marked private.</Typography>
+                <FormControl component="fieldset">
+                  <FormLabel component="legend">Rating</FormLabel>
+                  <Stack direction="row" spacing={1} alignItems="center">
+                    <Rating
+                      name="movie-rating"
+                      value={own.rating ?? null}
+                      emptyLabelText="Not rated"
+                      disabled={saving}
+                      onChange={(_, rating) => change({ rating: rating ?? undefined })}
+                    />
+                    <Button size="small" disabled={saving || own.rating === undefined} onClick={() => change({ rating: undefined })}>
+                      Clear rating
+                    </Button>
+                  </Stack>
+                </FormControl>
                 <TextField select label="Priority" value={own.priority ?? ''} disabled={saving} onChange={(event) => change({ priority: (event.target.value || undefined) as MovieSummary['priority'] })}>
                   <MenuItem value="">Not set</MenuItem>
                   <MenuItem value="low">Low</MenuItem>
                   <MenuItem value="medium">Medium</MenuItem>
                   <MenuItem value="high">High</MenuItem>
                 </TextField>
-                {sharing('priority')}
                 <TextField select label="Watched status" value={own.watched === undefined ? '' : String(own.watched)} disabled={saving} onChange={(event) => change({ watched: event.target.value ? event.target.value === 'true' : undefined })}>
                   <MenuItem value="">Not set</MenuItem>
                   <MenuItem value="true">Watched</MenuItem>
                   <MenuItem value="false">Not watched</MenuItem>
                 </TextField>
-                {sharing('watched')}
-                {sharing('history')}
+                <TextField label="Note" multiline minRows={2} value={own.notes ?? ''} disabled={saving} slotProps={{ htmlInput: { maxLength: 500 } }} onChange={(event) => change({ notes: event.target.value })} />
+                <FormControl component="fieldset">
+                  <FormLabel component="legend">Keep private</FormLabel>
+                  <FormGroup row>
+                    {(Object.keys(privacyLabels) as MovieShareField[]).map((field) => (
+                      <FormControlLabel key={field} label={privacyLabels[field]} control={
+                        <Checkbox size="small" checked={!own.shared.includes(field)} disabled={saving} onChange={(_, checked) => change({
+                          shared: checked ? own.shared.filter((value) => value !== field) : [...own.shared, field],
+                        })} />
+                      } />
+                    ))}
+                  </FormGroup>
+                </FormControl>
                 <Button type="submit" variant="contained" disabled={saving} sx={{ alignSelf: 'flex-start' }}>Save details</Button>
                 {saved && <Alert severity="success">Details saved.</Alert>}
               </Stack>
