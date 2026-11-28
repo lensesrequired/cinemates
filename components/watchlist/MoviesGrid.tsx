@@ -1,4 +1,5 @@
 import { MovieDetailsDialog } from '@/components/movie/DetailsDialog';
+import { MediaTypeIcon } from '@/components/movie/MediaTypeIcon';
 import { MovieModal } from '@/components/movie/Modal';
 import { PosterDisplay } from '@/components/movie/PosterDisplay';
 import { MOVIE_POSTER_DIMENSIONS } from '@/constants';
@@ -12,7 +13,7 @@ import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import DeleteIcon from '@mui/icons-material/Delete';
 import VisibilityIcon from '@mui/icons-material/Visibility';
 import VisibilityOffIcon from '@mui/icons-material/VisibilityOff';
-import { Box, Button, Fab, Grid, IconButton, Skeleton, Typography } from '@mui/material';
+import { Box, Button, Fab, Grid, IconButton, Link, Skeleton, Typography } from '@mui/material';
 
 type MoviesGridProps = {
   isLoading?: boolean;
@@ -29,27 +30,27 @@ export const MoviesGrid = ({
   reloadMovies,
   setError,
 }: MoviesGridProps) => {
-  const [selected, setSelected] = useState<number[]>([]);
+  const [selected, setSelected] = useState<string[]>([]);
   const [isDeleting, setIsDeleting] = useState<boolean>(false);
   const [isUpdating, setIsUpdating] = useState<boolean>(false);
   const [showMovieModal, setShowMovieModal] = useState<boolean>(false);
   const [detailsMovie, setDetailsMovie] = useState<WatchlistMovie>();
 
-  const toggleSelection = (index: number) => {
+  const toggleSelection = (id: string) => {
     setSelected((current) =>
-      current.includes(index) ? current.filter((i) => i !== index) : [...current, index],
+      current.includes(id) ? current.filter((item) => item !== id) : [...current, id],
     );
   };
 
   const onSelect = () => {
-    setSelected(selected.length ? [] : movies.map((_, i) => i));
+    setSelected(selected.length ? [] : movies.map(({ tmdbId }) => tmdbId));
   };
 
   const onRemove = () => {
     setIsDeleting(true);
     apiFetch(`/api/watchlist/${watchlistId}/movies/delete`, {
       method: 'POST',
-      body: JSON.stringify({ movies: selected.map((i) => movies[i].tmdbId) }),
+      body: JSON.stringify({ movies: selected }),
     }).then(({ ok, data, error }) => {
       if (ok && data.success) {
         reloadMovies();
@@ -62,8 +63,9 @@ export const MoviesGrid = ({
   };
 
   const onWatch = () => {
+    const selectedMovie = movies.find(({ tmdbId }) => tmdbId === selected[0]);
+    if (!selectedMovie) return;
     setIsUpdating(true);
-    const selectedMovie = movies[selected[0]];
     apiFetch(`/api/watchlist/${watchlistId}/movie`, {
       method: 'PATCH',
       body: JSON.stringify({
@@ -142,7 +144,7 @@ export const MoviesGrid = ({
             disabled={selected.length !== 1 || isUpdating}
             onClick={onWatch}
           >
-            {movies?.[selected?.[0]]?.watched ? (
+            {movies.find(({ tmdbId }) => tmdbId === selected[0])?.watched ? (
               <VisibilityOffIcon />
             ) : (
               <VisibilityIcon />
@@ -164,16 +166,24 @@ export const MoviesGrid = ({
                     src={`https://image.tmdb.org/t/p/w500/${movie.posterPath}`}
                     altTitle={`${movie.title} poster image`}
                   />
-                  <Typography component="span">{movie.title}</Typography>
                 </Button>
+                <Box sx={{ textAlign: 'center', pt: 0.5 }}>
+                  <MediaTypeIcon id={movie.tmdbId} />
+                  <Link
+                    href={`https://www.themoviedb.org/${movie.tmdbId.startsWith('tv:') ? `tv/${movie.tmdbId.slice(3)}` : `movie/${movie.tmdbId}`}`}
+                    target="_blank"
+                  >
+                    <Typography component="span">{movie.title}</Typography>
+                  </Link>
+                </Box>
                 <IconButton
                   aria-label={`Select ${movie.title}`}
-                  aria-pressed={selected.includes(index)}
-                  onClick={() => toggleSelection(index)}
-                  color={selected.includes(index) ? 'secondary' : 'default'}
+                  aria-pressed={selected.includes(movie.tmdbId)}
+                  onClick={() => toggleSelection(movie.tmdbId)}
+                  color={selected.includes(movie.tmdbId) ? 'secondary' : 'default'}
                   sx={{ position: 'absolute', top: 8, left: 8, bgcolor: 'background.paper' }}
                 >
-                  {selected.includes(index) ? <CheckBoxIcon /> : <CheckBoxOutlineBlankIcon />}
+                  {selected.includes(movie.tmdbId) ? <CheckBoxIcon /> : <CheckBoxOutlineBlankIcon />}
                 </IconButton>
                 {movie.watched && (
                   <CheckCircleIcon

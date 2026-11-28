@@ -1,4 +1,5 @@
 import { MAX_MOVIES } from '@/constants';
+import { isMediaId } from '@/helpers/tmdb';
 import {
   TABLE_NAME,
   createParams,
@@ -32,15 +33,20 @@ export async function PUT(
   }
 
   const {
-    id: tmdbId,
+    id: inputId,
     title,
     posterPath,
     releaseDate,
-  }: TMDBMovieLookup = await request.json();
+  }: Omit<TMDBMovieLookup, 'id'> & { id: unknown } = await request.json();
 
-  if (!tmdbId) {
+  const tmdbId =
+    typeof inputId === 'number' && Number.isSafeInteger(inputId)
+      ? String(inputId)
+      : inputId;
+
+  if (!isMediaId(tmdbId)) {
     return NextResponse.json(
-      { _message: 'Movie ID is required' },
+      { _message: 'Valid movie ID is required' },
       { status: 400 },
     );
   }
@@ -144,9 +150,9 @@ export async function PATCH(
 
   const { movie }: { movie: Partial<WatchlistMovie> } = await request.json();
 
-  if (!movie.tmdbId) {
+  if (!isMediaId(movie?.tmdbId)) {
     return NextResponse.json(
-      { _message: 'Movie ID is required' },
+      { _message: 'Valid movie ID is required' },
       { status: 400 },
     );
   }

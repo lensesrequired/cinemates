@@ -1,4 +1,5 @@
 import { PickOption } from '@/constants';
+import { isMediaId } from '@/helpers/tmdb';
 import {
   TABLE_NAME,
   createParams,
@@ -89,6 +90,10 @@ export async function PUT(
       { _message: 'Watchlist does not exist or you do not have access' },
       { status: 403 },
     );
+  }
+
+  if (!Array.isArray(votes) || !votes.every(isMediaId)) {
+    return NextResponse.json({ _message: 'Invalid movie IDs' }, { status: 400 });
   }
 
   return dbclient

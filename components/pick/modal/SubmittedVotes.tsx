@@ -1,3 +1,4 @@
+import { MediaTypeIcon } from '@/components/movie/MediaTypeIcon';
 import { PosterDisplay } from '@/components/movie/PosterDisplay';
 import { usePickContext } from '@/components/pick/Context';
 import { FormPage } from '@/components/pick/modal/index';
@@ -92,6 +93,7 @@ export const SubmittedVotes = ({
                       altTitle={`${movie.title} Poster`}
                     />
                     <h3>
+                      <MediaTypeIcon id={movie.tmdbId} />
                       {movie.title}
                       {movie.releaseDate &&
                         ` (${new Date(movie.releaseDate).toLocaleDateString()})`}

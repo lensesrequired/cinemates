@@ -1,3 +1,4 @@
+import { MediaTypeIcon } from '@/components/movie/MediaTypeIcon';
 import { PosterDisplay } from '@/components/movie/PosterDisplay';
 import { usePickContext } from '@/components/pick/Context';
 import { SaveDropdown } from '@/components/pick/SaveDropdown';
@@ -62,8 +63,8 @@ export const PickedMovie = ({
         >
           {error && <Alert severity="error">{error}</Alert>}
           <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-            Here&#39;s your selected flick! You can save it for later or remove
-            the movie from the list. If you save it for later, it will be
+            Here&#39;s your selection! You can save it for later or remove
+            it from the list. If you save it for later, it will be
             viewable for 1 week before the pick will expire.
             <Box
               sx={{
@@ -77,6 +78,7 @@ export const PickedMovie = ({
                 altTitle={`${pickedMovie.title} Poster`}
               />
               <h3>
+                <MediaTypeIcon id={pickedMovie.tmdbId} />
                 {pickedMovie.title}
                 {pickedMovie.releaseDate &&
                   ` (${new Date(pickedMovie.releaseDate).toLocaleDateString()})`}

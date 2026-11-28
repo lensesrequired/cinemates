@@ -42,7 +42,7 @@ export type MovieDetails = {
 export type MovieViewing = { id: string; date: string };
 
 export type TMDBMovieLookup = {
-  id: number;
+  id: string;
   overview: string;
   title: string;
   posterPath: string;
@@ -64,6 +64,14 @@ export type TMDBMovie = {
   video: boolean;
   vote_average: number;
   vote_count: number;
+};
+
+export type TMDBTV = {
+  id: number;
+  overview: string;
+  name: string;
+  poster_path: string | null;
+  first_air_date: string;
 };
 
 export type TMDBMovieResponse = {
