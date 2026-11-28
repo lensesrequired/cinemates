@@ -17,7 +17,7 @@ const { GET, PUT, POST, DELETE } = await import('../app/api/watchlist/[id]/movie
 const { dbclient, TABLE_NAME } = await import('../server/dynamodb.ts');
 
 const key = (pk, sk) => ({ PK: { S: pk }, SK: { S: sk } });
-const context = (id = 'family') => ({ params: Promise.resolve({ id, movieId: '550' }) });
+const context = (id = 'family', movieId = '550') => ({ params: Promise.resolve({ id, movieId }) });
 const request = (method = 'GET', query = '', body, username = 'anna') => new NextRequest(`http://localhost/details${query}`, {
   method,
   headers: { cookie: `info=${encodeURIComponent(JSON.stringify({ username }))}` },
@@ -66,6 +66,15 @@ function fixture(initial, roster = ['lee', 'sam']) {
 const anna = key('USER#anna', 'LIST#family');
 const movie = key('MOVIE#550', 'LIST#family');
 const sam = key('USER#sam', 'LIST#family');
+
+test('stores TV show details separately from a movie with the same TMDB ID', async () => {
+  fixture([anna, movie, key('MOVIE#tv:550', 'LIST#family')]);
+  const show = context('family', 'tv:550');
+  assert.equal((await PUT(request('PUT', '', { revision: null, notes: 'show', shared: [] }), show)).status, 200);
+  assert.equal((await (await GET(request(), show)).json()).own.notes, 'show');
+  assert.equal((await (await GET(request(), context())).json()).own.notes, undefined);
+  assert.equal((await GET(request(), context('family', 'tv:550/invalid'))).status, 400);
+});
 
 test('keeps personal data across lists and never returns private or former-member fields', async () => {
   fixture([

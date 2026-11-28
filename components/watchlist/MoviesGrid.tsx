@@ -158,7 +158,7 @@ export const MoviesGrid = ({
             {movie ? (
               <Box sx={{ position: 'relative', width: MOVIE_POSTER_DIMENSIONS.width + 16 }}>
                 <Button
-                  aria-label={`Movie details: ${movie.title}`}
+                  aria-label={`${movie.tmdbId.startsWith('tv:') ? 'TV show' : 'Movie'} details: ${movie.title}`}
                   onClick={() => setDetailsMovie(movie)}
                   sx={{ width: '100%', display: 'block', textTransform: 'none' }}
                 >

@@ -1,4 +1,5 @@
 import { setTimeout as delay } from 'node:timers/promises';
+import { isMediaId } from '@/helpers/tmdb';
 import { createParams, dbclient, TABLE_NAME } from '@/server/dynamodb';
 import type { MovieDetails, MovieShareField, MovieSummary } from '@/types';
 import {
@@ -57,7 +58,7 @@ async function withMovie(
   run: (movie: Movie) => Promise<NextResponse>,
 ) {
   const { id, movieId } = await params;
-  if (!/^\d{1,16}$/.test(movieId)) return error('Invalid movie', 400);
+  if (!isMediaId(movieId)) return error('Invalid movie', 400);
   try {
     const { username } = JSON.parse(decodeURIComponent(request.cookies.get('info')?.value || '{}'));
     if (typeof username !== 'string' || !username) return error('Login required', 401);

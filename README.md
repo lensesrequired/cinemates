@@ -45,12 +45,12 @@ remain available without a database migration.
 ```
 Read more about the structure of the `app` directory [here](https://nextjs.org/docs/app/api-reference/file-conventions)
 
-## Personal movie details
+## Personal movie and TV show details
 
-Open **Movie details** from a watchlist movie poster to rate it from one to five
+Open **Movie details** or **TV show details** from a watchlist poster to rate it from one to five
 stars, add a note, set priority or watched status, or log viewing dates. These details follow
 you across lists. New details are shared with current members of watchlists
-that contain the movie by default. Select fields under **Keep private** and
+that contain the title by default. Select fields under **Keep private** and
 save to hide them. Existing privacy settings and the list-wide watched marker
 are unchanged.
 

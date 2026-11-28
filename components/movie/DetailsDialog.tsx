@@ -185,17 +185,17 @@ export function MovieDetailsDialog({ watchlistId, movie, onClose }: { watchlistI
 
   return (
     <Dialog open onClose={saving ? undefined : onClose} fullWidth maxWidth="sm" aria-labelledby="movie-details-title">
-      <DialogTitle id="movie-details-title">{movie.title} — Movie details</DialogTitle>
+      <DialogTitle id="movie-details-title">{movie.title} — {movie.tmdbId.startsWith('tv:') ? 'TV show' : 'Movie'} details</DialogTitle>
       <DialogContent dividers>
         <Stack spacing={2}>
-          <Link href={`https://www.themoviedb.org/movie/${movie.tmdbId}`} target="_blank" rel="noreferrer">View on TMDB</Link>
+          <Link href={`https://www.themoviedb.org/${movie.tmdbId.startsWith('tv:') ? `tv/${movie.tmdbId.slice(3)}` : `movie/${movie.tmdbId}`}`} target="_blank" rel="noreferrer">View on TMDB</Link>
           {error && <Alert severity="error">{error}</Alert>}
           {!details && !error && <Typography role="status">Loading movie details…</Typography>}
           {details && own && (
             <>
               <Stack component="form" spacing={1} onSubmit={save}>
                 <Typography variant="h6" component="h3">Your details</Typography>
-                <Typography variant="body2">Shared with members of watchlists containing this movie unless marked private.</Typography>
+                <Typography variant="body2">Shared with members of watchlists containing this title unless marked private.</Typography>
                 <FormControl component="fieldset">
                   <FormLabel component="legend">Rating</FormLabel>
                   <Stack direction="row" spacing={1} alignItems="center">
