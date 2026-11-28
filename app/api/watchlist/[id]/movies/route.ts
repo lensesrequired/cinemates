@@ -3,7 +3,7 @@ import { MAX_MOVIES } from '@/constants';
 import { itemsToWatchlistMovies } from '@/helpers/watchlist';
 import { createParams, dbclient, TABLE_NAME } from '@/server/dynamodb';
 import { checkHasAccess } from '@/server/watchlist';
-import { BatchGetItemCommand, QueryCommand } from '@aws-sdk/client-dynamodb';
+import { type AttributeValue, BatchGetItemCommand, QueryCommand } from '@aws-sdk/client-dynamodb';
 import { NextRequest, NextResponse } from 'next/server';
 
 export async function GET(
@@ -48,7 +48,8 @@ export async function GET(
         try {
           const userKey = { S: `USER#${username}` };
           for (let offset = 0; offset < Items.length; offset += 100) {
-            let pending = Items.slice(offset, offset + 100).map(({ PK }) => ({ PK, SK: userKey }));
+            let pending: Record<string, AttributeValue>[] = Items.slice(offset, offset + 100)
+              .map(({ PK }) => ({ PK, SK: userKey }));
             for (let attempt = 0; pending.length; attempt++) {
               const batch = await dbclient.send(new BatchGetItemCommand({
                 RequestItems: {
