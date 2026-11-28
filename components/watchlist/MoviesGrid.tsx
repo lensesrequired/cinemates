@@ -28,30 +28,30 @@ export const MoviesGrid = ({
   reloadMovies,
   setError,
 }: MoviesGridProps) => {
-  const [selected, setSelected] = useState<number[]>([]);
+  const [selected, setSelected] = useState<string[]>([]);
   const [isDeleting, setIsDeleting] = useState<boolean>(false);
   const [isUpdating, setIsUpdating] = useState<boolean>(false);
   const [showMovieModal, setShowMovieModal] = useState<boolean>(false);
 
-  const onMovieClick = (e: MouseEvent, index: number) => {
+  const onMovieClick = (e: MouseEvent, id: string) => {
     if ((e.target as Element).tagName.toLowerCase() !== 'a') {
-      if (selected.includes(index)) {
-        setSelected(selected.filter((i) => i !== index));
+      if (selected.includes(id)) {
+        setSelected(selected.filter((item) => item !== id));
       } else {
-        setSelected([...selected, index]);
+        setSelected([...selected, id]);
       }
     }
   };
 
   const onSelect = () => {
-    setSelected(selected.length ? [] : movies.map((_, i) => i));
+    setSelected(selected.length ? [] : movies.map(({ tmdbId }) => tmdbId));
   };
 
   const onRemove = () => {
     setIsDeleting(true);
     apiFetch(`/api/watchlist/${watchlistId}/movies/delete`, {
       method: 'POST',
-      body: JSON.stringify({ movies: selected.map((i) => movies[i].tmdbId) }),
+      body: JSON.stringify({ movies: selected }),
     }).then(({ ok, data, error }) => {
       if (ok && data.success) {
         reloadMovies();
@@ -64,8 +64,9 @@ export const MoviesGrid = ({
   };
 
   const onWatch = () => {
+    const selectedMovie = movies.find(({ tmdbId }) => tmdbId === selected[0]);
+    if (!selectedMovie) return;
     setIsUpdating(true);
-    const selectedMovie = movies[selected[0]];
     apiFetch(`/api/watchlist/${watchlistId}/movie`, {
       method: 'PATCH',
       body: JSON.stringify({
@@ -137,7 +138,7 @@ export const MoviesGrid = ({
             disabled={selected.length !== 1 || isUpdating}
             onClick={onWatch}
           >
-            {movies?.[selected?.[0]]?.watched ? (
+            {movies.find(({ tmdbId }) => tmdbId === selected[0])?.watched ? (
               <VisibilityOffIcon />
             ) : (
               <VisibilityIcon />
@@ -151,7 +152,7 @@ export const MoviesGrid = ({
             {movie ? (
               <Button
                 onClick={(e) => {
-                  onMovieClick(e, index);
+                  onMovieClick(e, movie.tmdbId);
                 }}
                 sx={{
                   '& .movie-title': {
@@ -183,7 +184,7 @@ export const MoviesGrid = ({
                   },
                 }}
                 className={
-                  (selected.includes(index) ? 'selected' : '') +
+                  (selected.includes(movie.tmdbId) ? 'selected' : '') +
                   (movie.watched ? ' watched' : '')
                 }
               >
@@ -207,7 +208,7 @@ export const MoviesGrid = ({
                     }}
                     className="select-box"
                   >
-                    {selected.includes(index) ? (
+                    {selected.includes(movie.tmdbId) ? (
                       <CheckBoxIcon
                         color="secondary"
                         sx={{
@@ -243,11 +244,12 @@ export const MoviesGrid = ({
                   )}
                   <Link
                     className="movie-title"
-                    href={`https://www.themoviedb.org/movie/${movie.tmdbId}`}
+                    href={`https://www.themoviedb.org/${movie.tmdbId.startsWith('tv:') ? `tv/${movie.tmdbId.slice(3)}` : `movie/${movie.tmdbId}`}`}
                     target="_blank"
                   >
                     {movie.title}
                   </Link>
+                  <Box>{movie.tmdbId.startsWith('tv:') ? 'TV Show' : 'Movie'}</Box>
                 </Box>
               </Button>
             ) : (

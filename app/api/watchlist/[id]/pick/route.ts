@@ -1,4 +1,5 @@
 import { DurationOption, MAX_PICKS } from '@/constants';
+import { isMediaId } from '@/helpers/tmdb';
 import { createParams, dbclient, simplifyItem } from '@/server/dynamodb';
 import { checkHasAccess } from '@/server/watchlist';
 import { PutItemCommand, QueryCommand } from '@aws-sdk/client-dynamodb';
@@ -24,6 +25,10 @@ export async function PUT(
   const { name, pickType, moviePool, movieId, expiryOptions } =
     await request.json();
   const { count, type } = expiryOptions || {};
+
+  if (movieId && !isMediaId(movieId)) {
+    return NextResponse.json({ _message: 'Invalid movie ID' }, { status: 400 });
+  }
 
   const today = new Date();
   let expiry = null;

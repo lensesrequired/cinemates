@@ -93,6 +93,7 @@ export const SubmittedVotes = ({
                     />
                     <h3>
                       {movie.title}
+                      {` (${movie.tmdbId.startsWith('tv:') ? 'TV Show' : 'Movie'})`}
                       {movie.releaseDate &&
                         ` (${new Date(movie.releaseDate).toLocaleDateString()})`}
                     </h3>

@@ -62,8 +62,8 @@ export const PickedMovie = ({
         >
           {error && <Alert severity="error">{error}</Alert>}
           <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-            Here&#39;s your selected flick! You can save it for later or remove
-            the movie from the list. If you save it for later, it will be
+            Here&#39;s your selection! You can save it for later or remove
+            it from the list. If you save it for later, it will be
             viewable for 1 week before the pick will expire.
             <Box
               sx={{
@@ -78,6 +78,7 @@ export const PickedMovie = ({
               />
               <h3>
                 {pickedMovie.title}
+                {` (${pickedMovie.tmdbId.startsWith('tv:') ? 'TV Show' : 'Movie'})`}
                 {pickedMovie.releaseDate &&
                   ` (${new Date(pickedMovie.releaseDate).toLocaleDateString()})`}
               </h3>

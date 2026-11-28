@@ -75,7 +75,7 @@ export const PickDropdown = ({
   }, []);
 
   const pickedMovie = useMemo(() => {
-    if (movieLookup) {
+    if (movieLookup && movieLookup.tmdbId === existingPick?.movie) {
       return movieLookup;
     }
     if (existingPick && existingPick.movie && movies) {
@@ -83,16 +83,23 @@ export const PickDropdown = ({
         ({ tmdbId }) => tmdbId === existingPick.movie,
       );
       if (!movieDetails) {
-        apiFetch(`/api/movie?movieId=${existingPick.movie}`, {})
+        apiFetch(`/api/movie?movieId=${encodeURIComponent(existingPick.movie)}`, {})
           .then(({ ok, data, error }) => {
             if (ok) {
-              return data;
+              const result = data.results[0];
+              if (result) {
+                setMovieLookup({
+                  tmdbId: result.id,
+                  title: result.title,
+                  posterPath: result.posterPath,
+                  releaseDate: result.releaseDate ? new Date(result.releaseDate).getTime() : undefined,
+                  addedBy: '',
+                  dateAdded: 0,
+                });
+              }
             } else if (error) {
               setError(error);
             }
-          })
-          .then((movieResult) => {
-            setMovieLookup(movieResult.results[0] as WatchlistMovie);
           });
       }
       return movieDetails;

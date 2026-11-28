@@ -26,6 +26,10 @@ Create a `.env` file at the top-level and ask the repo owner for the secrets
    Visit [http://localhost:3000](http://localhost:3000) to view the app.
    - You can also see the `swagger` for API testing at [http://localhost:3000/doc](http://localhost:3000/doc) 
 
+Watchlists support both movies and TV shows. Search for either and add the
+desired title; picks and votes can include both. Existing movie watchlists
+remain available without a database migration.
+
 ## Basic File Structure
 
 ```

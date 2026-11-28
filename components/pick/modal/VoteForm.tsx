@@ -39,9 +39,14 @@ export const VoteForm = ({
 
   const availableMovies = useMemo(
     () =>
-      movies.filter((movie: WatchlistMovie) => !votes.includes(movie.title)),
+      movies.filter((movie: WatchlistMovie) => !votes.includes(movie.tmdbId)),
     [movies, votes],
   );
+
+  const getMovieLabel = (id: string) => {
+    const movie = movies.find(({ tmdbId }) => tmdbId === id);
+    return movie ? `${movie.title} (${id.startsWith('tv:') ? 'TV Show' : 'Movie'})` : '';
+  };
 
   useEffect(() => {
     setDisabled(
@@ -61,9 +66,7 @@ export const VoteForm = ({
 
   const onSubmit = async () => {
     setIsLoading(true);
-    const moviesIds = votes
-      .filter((v) => v)
-      .map((t) => movies.find(({ title }) => title === t)?.tmdbId || '');
+    const moviesIds = votes.filter((v) => v);
     apiFetch(`/api/watchlist/${watchlistId}/pick/${existingPick?.name}/vote`, {
       method: 'PUT',
       body: JSON.stringify({
@@ -94,7 +97,7 @@ export const VoteForm = ({
           {error && <Alert severity="error">{error}</Alert>}
           {pickType === PickOption.VOTING_RANKED
             ? 'Vote for your top three choices (in order)'
-            : 'Vote for your top movie for this pick'}
+            : 'Vote for your top movie or TV show for this pick'}
           <Autocomplete
             id="first-choice"
             value={votes[0]}
@@ -103,7 +106,9 @@ export const VoteForm = ({
               newVotes[0] = newValue || '';
               setVotes(newVotes);
             }}
-            options={availableMovies.map(({ title }) => title)}
+            options={[...availableMovies.map(({ tmdbId }) => tmdbId), ...votes.slice(0, 1).filter(Boolean)]}
+            getOptionLabel={getMovieLabel}
+            getOptionKey={(id) => id}
             renderInput={(params) => (
               <TextField
                 {...params}
@@ -127,7 +132,9 @@ export const VoteForm = ({
                   newVotes[1] = newValue || '';
                   setVotes(newVotes);
                 }}
-                options={availableMovies.map(({ title }) => title)}
+                options={[...availableMovies.map(({ tmdbId }) => tmdbId), ...votes.slice(1, 2).filter(Boolean)]}
+                getOptionLabel={getMovieLabel}
+                getOptionKey={(id) => id}
                 renderInput={(params) => (
                   <TextField
                     {...params}
@@ -149,7 +156,9 @@ export const VoteForm = ({
                   newVotes[2] = newValue || '';
                   setVotes(newVotes);
                 }}
-                options={availableMovies.map(({ title }) => title)}
+                options={[...availableMovies.map(({ tmdbId }) => tmdbId), ...votes.slice(2, 3).filter(Boolean)]}
+                getOptionLabel={getMovieLabel}
+                getOptionKey={(id) => id}
                 renderInput={(params) => (
                   <TextField
                     {...params}
