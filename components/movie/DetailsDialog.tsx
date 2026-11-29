@@ -227,7 +227,6 @@ export function MovieDetailsDialog({ watchlistId, movie, onClose, onWatchedChang
       <DialogTitle id="movie-details-title">{movie.title} — {movie.tmdbId.startsWith('tv:') ? 'TV show' : 'Movie'} details</DialogTitle>
       <DialogContent dividers>
         <Stack spacing={2}>
-          <Link href={`https://www.themoviedb.org/${movie.tmdbId.startsWith('tv:') ? `tv/${movie.tmdbId.slice(3)}` : `movie/${movie.tmdbId}`}`} target="_blank" rel="noreferrer">View on TMDB</Link>
           {error && <Alert severity="error">{error}</Alert>}
           {groupResult && (
             <Alert severity={groupResult.failed ? 'warning' : 'success'} role="status">
@@ -385,7 +384,10 @@ export function MovieDetailsDialog({ watchlistId, movie, onClose, onWatchedChang
           )}
         </Stack>
       </DialogContent>
-      <DialogActions><Button onClick={onClose} disabled={saving}>Close</Button></DialogActions>
+      <DialogActions>
+        <Link href={`https://www.themoviedb.org/${movie.tmdbId.startsWith('tv:') ? `tv/${movie.tmdbId.slice(3)}` : `movie/${movie.tmdbId}`}`} target="_blank" rel="noreferrer" sx={{ ml: 2, mr: 'auto' }}>View on TMDB</Link>
+        <Button onClick={onClose} disabled={saving}>Close</Button>
+      </DialogActions>
     </Dialog>
   );
 }
