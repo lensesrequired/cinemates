@@ -20,7 +20,7 @@ const shareFields: MovieShareField[] = ['rating', 'notes', 'priority'];
 const memberPageSize = 10;
 const viewingId = /^\d{4}-\d{2}-\d{2}#[\da-f-]{36}$/;
 type Item = Record<string, AttributeValue>;
-type Context = { params: Promise<{ id: string; movieId: string }> };
+type Context = { params: Promise<GroupWatchParams> };
 type Movie = { pk: string; list: string; username: string };
 
 type GroupWatchParams = {
@@ -287,7 +287,7 @@ export function PUT(request: NextRequest, context: Context) {
  */
 export function POST(request: NextRequest, context: Context) {
   return withMovie(request, context, async (movie) => {
-    const body = await request.json().catch(() => null);
+    const body = await request.json().catch((): GroupWatchBody | null => null);
     const progress = body?.progress;
     const isTV = movie.pk.startsWith('MOVIE#tv:');
     if (!body || typeof body !== 'object' || Array.isArray(body) || body.groupWatch !== true ||
