@@ -60,13 +60,14 @@ Read more about the structure of the `app` directory [here](https://nextjs.org/d
 Open **Movie details** or **TV show details** from a watchlist poster to rate it from half a star to five
 stars in half-star increments, add a note, set priority or watched status, or log viewing dates. These details follow
 you across lists. New details are shared with current members of watchlists
-that contain the title by default. Select fields under **Keep private** and
-save to hide them. Watchlist posters show only your own watched status:
+that contain the title by default. Select rating, note, or priority under **Keep private**
+and save to hide them. Watched status, TV progress, and viewing history are always
+visible to those members, including previously recorded values. Watchlist posters show only your own watched status:
 **Watched**, **Not watched**, or no badge if unset. Edit it in the details panel.
 If some watched statuses cannot be loaded, the titles remain visible and
 the watchlist shows a warning.
 For TV shows, record the last season and episode watched in the details panel.
-Progress can be cleared or marked private independently of watched status.
+Progress can be cleared independently of watched status.
 
 Any watchlist member can use **Group watch** in a title's details to mark a
 movie watched for all current members, or enter a TV season and episode to

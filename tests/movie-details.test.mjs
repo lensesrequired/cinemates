@@ -108,7 +108,7 @@ test('saves, shares, and clears TV episode progress without accepting invalid va
     assert.equal((await PUT(request('PUT', '', { revision: null, progress, shared: [] }), show)).status, 400);
   }
   assert.equal((await PUT(request('PUT', '', { revision: null, progress: { season: 1, episode: 2 }, shared: [] }), context())).status, 400);
-  const saved = await (await PUT(request('PUT', '', { revision: null, progress: { season: 0, episode: 2 }, shared: ['progress'] }), show)).json();
+  const saved = await (await PUT(request('PUT', '', { revision: null, progress: { season: 0, episode: 2 }, shared: [] }), show)).json();
   assert.deepEqual((await (await GET(request(), show)).json()).own.progress, { season: 0, episode: 2 });
   assert.deepEqual((await (await GET(request('GET', '', undefined, 'sam'), show)).json()).members[0].progress, { season: 0, episode: 2 });
   await PUT(request('PUT', '', { revision: saved.revision, shared: [] }), show);
@@ -118,49 +118,48 @@ test('saves, shares, and clears TV episode progress without accepting invalid va
 test('keeps personal data across lists and never returns private or former-member fields', async () => {
   fixture([
     anna, movie, sam, key('USER#anna', 'LIST#friends'), key('MOVIE#550', 'LIST#friends'),
-    { ...key('MOVIE#550', 'USER#sam'), rating: { N: '4' }, notes: { S: 'private' }, shared: { SS: ['rating'] } },
+    { ...key('MOVIE#550', 'USER#sam'), rating: { N: '4' }, notes: { S: 'private' }, watched: { BOOL: false }, shared: { SS: ['rating'] } },
     { ...key('MOVIE#550', 'USER#lee'), notes: { S: 'left the list' }, shared: { SS: ['notes'] } },
   ]);
   assert.deepEqual((await (await GET(request(), context())).json()).own.shared, [
-    'rating', 'notes', 'priority', 'watched', 'progress', 'history',
+    'rating', 'notes', 'priority',
   ]);
   const save = await PUT(request('PUT', '', { revision: null, username: 'sam', notes: 'mine', watched: false, shared: [] }), context());
   assert.equal(save.status, 200);
   const { revision } = await save.json();
   assert.deepEqual(await (await GET(request(), context())).json(), {
     own: { username: 'anna', notes: 'mine', watched: false, shared: [], revision },
-    members: [{ username: 'sam', rating: 4, history: false }],
+    members: [{ username: 'sam', rating: 4, watched: false, history: false }],
   });
   assert.equal((await (await GET(request(), context('friends'))).json()).own.notes, 'mine');
   assert.equal((await GET(request(), context('unjoined'))).status, 403);
 });
 
-test('keeps viewing history private, validates dates, and only removes the caller’s entries', async () => {
+test('shares viewing history, validates dates, and only removes the caller’s entries', async () => {
   const samId = '2025-12-01#00000000-0000-4000-8000-000000000000';
   fixture([
     anna, movie, sam,
     { ...key('MOVIE#550', `VIEWING#sam#${samId}`), date: { S: '2025-12-01' } },
   ]);
-  assert.equal((await GET(request('GET', '?history=sam'), context())).status, 403);
-  assert.ok(!(await (await GET(request('GET', '', undefined, 'sam'), context())).json()).own.shared.includes('history'));
+  assert.equal((await GET(request('GET', '?history=sam'), context())).status, 200);
   const save = (body) => PUT(request('PUT', '', body), context());
-  assert.equal((await save({ shared: ['history'], revision: null, viewingDate: '2026-02-29' })).status, 400);
-  const first = await save({ shared: ['history'], revision: null, viewingDate: '2024-02-29' });
+  assert.equal((await save({ shared: [], revision: null, viewingDate: '2026-02-29' })).status, 400);
+  const first = await save({ shared: [], revision: null, viewingDate: '2024-02-29' });
   assert.equal(first.status, 200);
   const { revision } = await first.json();
   const { viewings: [viewing] } = await (await GET(request('GET', '?history=anna'), context())).json();
   assert.equal(viewing.date, '2024-02-29');
   assert.deepEqual((await (await GET(request('GET', '?history=anna', undefined, 'sam'), context())).json()).viewings, [viewing]);
   assert.equal((await save({ shared: [], revision, viewingDate: '2025-10-01' })).status, 200);
-  assert.equal((await save({ shared: ['history'], revision, viewingDate: '2025-11-01' })).status, 409);
-  assert.equal((await GET(request('GET', '?history=anna', undefined, 'sam'), context())).status, 403);
+  assert.equal((await save({ shared: [], revision, viewingDate: '2025-11-01' })).status, 409);
+  assert.equal((await GET(request('GET', '?history=anna', undefined, 'sam'), context())).status, 200);
   await DELETE(request('DELETE', `?${new URLSearchParams({ viewing: samId })}`), context());
-  const shared = await PUT(request('PUT', '', { shared: ['history'], revision: null }, 'sam'), context());
+  const shared = await PUT(request('PUT', '', { shared: [], revision: null }, 'sam'), context());
   assert.deepEqual((await (await GET(request('GET', '?history=sam'), context())).json()).viewings, [
     { id: samId, date: '2025-12-01' },
   ]);
   await PUT(request('PUT', '', { shared: [], revision: (await shared.json()).revision }, 'sam'), context());
-  assert.equal((await GET(request('GET', '?history=sam'), context())).status, 403);
+  assert.equal((await GET(request('GET', '?history=sam'), context())).status, 200);
   await DELETE(request('DELETE', `?${new URLSearchParams({ viewing: viewing.id })}`), context());
   assert.deepEqual((await (await GET(request('GET', '?history=anna'), context())).json()).viewings.map(({ date }) => date), ['2025-10-01']);
 });
@@ -223,8 +222,8 @@ test('group watch pages the roster, preserves details, and changes revisions wit
   assert.deepEqual(own.watched, { BOOL: true });
   assert.notEqual(own.revision.S, '00000000-0000-4000-8000-000000000000');
   assert.equal(rows.get('MOVIE#550\nUSER#sam').revision.S, 'already-watched');
-  assert.deepEqual(rows.get('MOVIE#550\nUSER#member0').shared.SS, ['rating', 'notes', 'priority', 'watched', 'progress']);
-  assert.ok(rows.get('MOVIE#550\nUSER#member100').shared.SS.includes('history'));
+  assert.deepEqual(rows.get('MOVIE#550\nUSER#member0').shared.SS, ['rating', 'notes', 'priority']);
+  assert.deepEqual(rows.get('MOVIE#550\nUSER#member100').shared.SS, ['rating', 'notes', 'priority']);
   assert.equal(rows.get('MOVIE#550\nVIEWING#member0#2025-12-01#00000000-0000-4000-8000-000000000000'), history);
   assert.equal((await PUT(request('PUT', '', { revision: '00000000-0000-4000-8000-000000000000', shared: [] }), context())).status, 409);
   assert.equal((await PUT(request('PUT', '', { revision: null, shared: [] }, 'member1'), context())).status, 409);

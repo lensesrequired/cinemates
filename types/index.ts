@@ -33,7 +33,7 @@ export type MovieSummary = {
   progress?: { season: number; episode: number };
 };
 
-export type MovieShareField = keyof MovieSummary | 'history';
+export type MovieShareField = 'rating' | 'notes' | 'priority';
 
 export type MovieDetails = {
   own: MovieSummary & { shared: MovieShareField[]; username: string; revision: string | null };

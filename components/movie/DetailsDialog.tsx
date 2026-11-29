@@ -30,9 +30,6 @@ const privacyLabels = {
   rating: 'Rating',
   notes: 'Note',
   priority: 'Priority',
-  watched: 'Watched status',
-  progress: 'TV progress',
-  history: 'Viewing history',
 } satisfies Record<MovieShareField, string>;
 
 function History({ url, username, editable }: { url: string; username: string; editable: boolean }) {
@@ -243,7 +240,7 @@ export function MovieDetailsDialog({ watchlistId, movie, onClose, onWatchedChang
             <>
               <Stack component="form" spacing={1} onSubmit={save}>
                 <Typography variant="h6" component="h3">Your details</Typography>
-                <Typography variant="body2">Shared with members of watchlists containing this title unless marked private.</Typography>
+                <Typography variant="body2">Shared with members of watchlists containing this title. Rating, note, and priority can be marked private.</Typography>
                 <FormControl component="fieldset">
                   <FormLabel component="legend">Rating</FormLabel>
                   <Stack direction="row" spacing={1} alignItems="center">
@@ -307,7 +304,7 @@ export function MovieDetailsDialog({ watchlistId, movie, onClose, onWatchedChang
                 <FormControl component="fieldset">
                   <FormLabel component="legend">Keep private</FormLabel>
                   <FormGroup row>
-                    {(Object.keys(privacyLabels) as MovieShareField[]).filter((field) => field !== 'progress' || movie.tmdbId.startsWith('tv:')).map((field) => (
+                    {(Object.keys(privacyLabels) as MovieShareField[]).map((field) => (
                       <FormControlLabel key={field} label={privacyLabels[field]} control={
                         <Checkbox size="small" checked={!own.shared.includes(field)} disabled={saving} onChange={(_, checked) => change({
                           shared: checked ? own.shared.filter((value) => value !== field) : [...own.shared, field],

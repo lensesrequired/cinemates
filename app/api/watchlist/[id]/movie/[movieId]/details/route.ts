@@ -16,7 +16,7 @@ import {
 import { NextRequest, NextResponse } from 'next/server';
 
 const summaryFields = ['rating', 'notes', 'priority', 'watched', 'progress'] as const;
-const shareFields = [...summaryFields, 'history'] as const;
+const shareFields: MovieShareField[] = ['rating', 'notes', 'priority'];
 const memberPageSize = 10;
 const viewingId = /^\d{4}-\d{2}-\d{2}#[\da-f-]{36}$/;
 type Item = Record<string, AttributeValue>;
@@ -60,10 +60,6 @@ async function hasHistory(pk: string, username: string) {
   return Boolean(existing.Items?.length);
 }
 
-async function defaultSharing(pk: string, username: string): Promise<MovieShareField[]> {
-  // Dates logged before a summary existed were private under the previous default.
-  return await hasHistory(pk, username) ? [...summaryFields] : [...shareFields];
-}
 
 const get = (pk: string, sk: string) =>
   dbclient.send(new GetItemCommand(createParams({ Key: key(pk, sk), ConsistentRead: true })));
@@ -149,14 +145,14 @@ async function readMembers(movie: Movie, authors: string[]) {
   }
   const visible = await Promise.all(authors.map(async (author) => {
     const item = summaries.get(author);
-    if (!item || !members.has(author)) return;
+    if (!members.has(author)) return;
     const username = author.slice('USER#'.length);
-    const fields = summary(item);
-    const shared = sharing(item);
+    const fields = summary(item ?? {});
+    const shared = sharing(item ?? {});
     const values = Object.fromEntries(summaryFields
-      .filter((field) => shared.includes(field) && fields[field] !== undefined)
+      .filter((field) => (field === 'watched' || field === 'progress' || shared.includes(field)) && fields[field] !== undefined)
       .map((field) => [field, fields[field]]));
-    const history = shared.includes('history') && await hasHistory(movie.pk, username);
+    const history = await hasHistory(movie.pk, username);
     if (history || Object.keys(values).length) return { ...values, username, history };
   }));
   return visible.filter((entry): entry is NonNullable<typeof entry> => entry !== undefined);
@@ -165,10 +161,8 @@ async function readMembers(movie: Movie, authors: string[]) {
 async function getHistory(movie: Movie, author: string, before: string | null) {
   if (before !== null && !viewingId.test(before)) return error('Invalid viewing cursor', 400);
   if (movie.username !== author) {
-    const [member, details] = await Promise.all([
-      get(userKey(author), movie.list), get(movie.pk, userKey(author)),
-    ]);
-    if (!member.Item || !details.Item?.shared?.SS?.includes('history')) {
+    const member = await get(userKey(author), movie.list);
+    if (!member.Item) {
       return error('Viewing history is not shared with this watchlist', 403);
     }
   }
@@ -206,7 +200,7 @@ export function GET(request: NextRequest, context: Context) {
       own: {
         ...(own.Item && summary(own.Item)),
         username: movie.username,
-        shared: own.Item ? sharing(own.Item) : await defaultSharing(movie.pk, movie.username),
+        shared: own.Item ? sharing(own.Item) : [...shareFields],
         revision: own.Item?.revision?.S ?? null,
       },
       members: await readMembers(movie, page.keys.filter((author) => author !== ownKey)),
@@ -325,8 +319,7 @@ export function POST(request: NextRequest, context: Context) {
 
           const item: Item = old ? { ...old } : key(movie.pk, author);
           if (!old) {
-            const shared = await defaultSharing(movie.pk, author.slice('USER#'.length));
-            if (shared.length) item.shared = { SS: shared };
+            item.shared = { SS: [...shareFields] };
           }
           if (isTV) item.progress = { M: { season: { N: String(progress.season) }, episode: { N: String(progress.episode) } } };
           else item.watched = { BOOL: true };
