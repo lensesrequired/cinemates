@@ -119,6 +119,9 @@ export function MovieDetailsDialog({ watchlistId, movie, onClose, onWatchedChang
   const [editingProgress, setEditingProgress] = useState(false);
   const [viewingDate, setViewingDate] = useState('');
   const [lastViewingRevision, setLastViewingRevision] = useState<string>();
+  const [groupSeason, setGroupSeason] = useState('');
+  const [groupEpisode, setGroupEpisode] = useState('');
+  const [groupResult, setGroupResult] = useState<{ updated: number; skipped: number; failed: number }>();
   useEffect(() => {
     const controller = new AbortController();
     apiFetch(url, { signal: controller.signal }).then((response) => {
@@ -139,6 +142,46 @@ export function MovieDetailsDialog({ watchlistId, movie, onClose, onWatchedChang
   const change = (fields: Partial<MovieDetails['own']>) => {
     setSaved(false);
     if (own) setDraft({ ...own, ...fields });
+  };
+  const dirty = Boolean(draft || viewingDate ||
+    editingProgress !== Boolean(details?.own.progress) ||
+    (editingProgress && (season !== String(details?.own.progress?.season ?? '') || episode !== String(details?.own.progress?.episode ?? ''))));
+  const groupWatch = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (dirty || saving || loadingMembers) return;
+    const isTv = movie.tmdbId.startsWith('tv:');
+    const progress = { season: Number(groupSeason), episode: Number(groupEpisode) };
+    if (isTv && (!Number.isSafeInteger(progress.season) || progress.season < 0 || !Number.isSafeInteger(progress.episode) || progress.episode < 1)) {
+      setError('Enter a valid season and episode.');
+      return;
+    }
+    if (!window.confirm(isTv
+      ? `Advance every current watchlist member's personal progress to Season ${progress.season}, Episode ${progress.episode}? This affects their records across lists and never moves progress backwards.`
+      : "Mark this movie watched in every current watchlist member's personal record? This affects their records across lists.")) return;
+    setSaving(true);
+    setError('');
+    setSaved(false);
+    setGroupResult(undefined);
+    const response = await apiFetch(url, {
+      method: 'POST',
+      body: JSON.stringify(isTv ? { groupWatch: true, progress } : { groupWatch: true }),
+    });
+    if (response.ok) setGroupResult(response.data);
+    else setError(response.error ?? 'Could not update group watch status.');
+    const refreshed = await apiFetch(url);
+    if (refreshed.ok) {
+      setDetails(refreshed.data);
+      onWatchedChange(refreshed.data.own.watched);
+      const currentProgress = refreshed.data.own.progress;
+      setSeason(currentProgress ? String(currentProgress.season) : '');
+      setEpisode(currentProgress ? String(currentProgress.episode) : '');
+      setEditingProgress(Boolean(currentProgress));
+      setMemberError('');
+    } else {
+      setError('Could not refresh details after the group action. Close and reopen this panel before editing.');
+      setDetails(undefined);
+    }
+    setSaving(false);
   };
   const save = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -189,6 +232,12 @@ export function MovieDetailsDialog({ watchlistId, movie, onClose, onWatchedChang
         <Stack spacing={2}>
           <Link href={`https://www.themoviedb.org/${movie.tmdbId.startsWith('tv:') ? `tv/${movie.tmdbId.slice(3)}` : `movie/${movie.tmdbId}`}`} target="_blank" rel="noreferrer">View on TMDB</Link>
           {error && <Alert severity="error">{error}</Alert>}
+          {groupResult && (
+            <Alert severity={groupResult.failed ? 'warning' : 'success'} role="status">
+              Updated: {groupResult.updated}. Skipped: {groupResult.skipped}. Failed: {groupResult.failed}.
+              {groupResult.failed > 0 && ' Some members could not be updated.'}
+            </Alert>
+          )}
           {!details && !error && <Typography role="status">Loading movie details…</Typography>}
           {details && own && (
             <>
@@ -272,6 +321,28 @@ export function MovieDetailsDialog({ watchlistId, movie, onClose, onWatchedChang
               </Stack>
               <History key={lastViewingRevision} url={url} username={own.username} editable />
               <Divider />
+              <Stack component="form" spacing={1} onSubmit={groupWatch}>
+                <Typography variant="h6" component="h3">Group watch</Typography>
+                <Typography variant="body2">
+                  Update every current watchlist member&apos;s personal record across lists.
+                  {movie.tmdbId.startsWith('tv:') ? ' TV progress only advances; it never moves backwards.' : ' This marks the movie watched for everyone.'}
+                  {' '}Notes, privacy choices and viewing history are unchanged.
+                  {' '}Recently joined members may not appear immediately; retry shortly after they join.
+                </Typography>
+                {movie.tmdbId.startsWith('tv:') && (
+                  <Stack direction="row" spacing={1}>
+                    <TextField label="Group season" type="number" value={groupSeason} required disabled={saving}
+                      slotProps={{ htmlInput: { min: 0, step: 1 } }} onChange={(event) => setGroupSeason(event.target.value)} />
+                    <TextField label="Group episode" type="number" value={groupEpisode} required disabled={saving}
+                      slotProps={{ htmlInput: { min: 1, step: 1 } }} onChange={(event) => setGroupEpisode(event.target.value)} />
+                  </Stack>
+                )}
+                {dirty && <Typography variant="body2">Save your details before using the group action, or close and reopen to discard your changes.</Typography>}
+                <Button type="submit" variant="outlined" disabled={saving || dirty || loadingMembers} sx={{ alignSelf: 'flex-start' }}>
+                  {movie.tmdbId.startsWith('tv:') ? 'Update group progress' : 'Mark watched for group'}
+                </Button>
+              </Stack>
+              <Divider />
               <Stack spacing={1}>
                 <Typography variant="subtitle2" component="h3" color="text.secondary">Member details</Typography>
                 {!details.members.length && (
@@ -308,7 +379,7 @@ export function MovieDetailsDialog({ watchlistId, movie, onClose, onWatchedChang
                 </Stack>
                 {memberError && <Alert severity="error">{memberError}</Alert>}
                 {details.next !== undefined && (
-                  <Button disabled={loadingMembers} onClick={() => void loadMembers()} sx={{ alignSelf: 'flex-start' }}>
+                  <Button disabled={loadingMembers || saving} onClick={() => void loadMembers()} sx={{ alignSelf: 'flex-start' }}>
                     {loadingMembers ? 'Loading member details…' : 'Load more member details'}
                   </Button>
                 )}

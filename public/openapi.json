@@ -20,6 +20,17 @@
       }
     },
     "schemas": {
+      "GroupWatchError": {
+        "type": "object",
+        "required": [
+          "_message"
+        ],
+        "properties": {
+          "_message": {
+            "type": "string"
+          }
+        }
+      },
       "CreateResetBody": {
         "type": "object",
         "properties": {
@@ -47,6 +58,60 @@
           "password": {
             "type": "string",
             "nullable": false
+          }
+        }
+      },
+      "GroupWatchParams": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Watchlist ID"
+          },
+          "movieId": {
+            "type": "string",
+            "description": "TMDB movie ID (550) or TV ID (tv:550)"
+          }
+        }
+      },
+      "GroupWatchBody": {
+        "type": "object",
+        "properties": {
+          "groupWatch": {
+            "type": "boolean",
+            "enum": [
+              true
+            ],
+            "nullable": false
+          },
+          "progress": {
+            "type": "object",
+            "properties": {
+              "season": {
+                "type": "number"
+              },
+              "episode": {
+                "type": "number"
+              }
+            },
+            "nullable": true
+          }
+        }
+      },
+      "GroupWatchResult": {
+        "type": "object",
+        "properties": {
+          "updated": {
+            "type": "number",
+            "description": "Member records changed"
+          },
+          "skipped": {
+            "type": "number",
+            "description": "Already watched, at or ahead of the requested progress, or no longer a member"
+          },
+          "failed": {
+            "type": "number",
+            "description": "Member records that could not be updated"
           }
         }
       },
@@ -799,6 +864,145 @@
           },
           "500": {
             "$ref": "#/components/responses/500"
+          }
+        }
+      },
+      "post": {
+        "operationId": "post-watchlist-{id}-movie-{movieId}-details",
+        "summary": "Mark a movie watched or advance TV progress for the watchlist",
+        "description": "Requires a signed-in watchlist member. Updates personal records across lists without changing notes, privacy settings, or viewing history. TV progress never moves backwards. Recently joined members may be missing from the roster.",
+        "tags": [
+          "Watchlist"
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "schema": {
+              "type": "string",
+              "description": "Watchlist ID"
+            },
+            "required": true,
+            "description": "Watchlist ID",
+            "example": "123"
+          },
+          {
+            "in": "path",
+            "name": "movieId",
+            "schema": {
+              "type": "string",
+              "description": "TMDB movie ID (550) or TV ID (tv:550)"
+            },
+            "required": true,
+            "description": "TMDB movie ID (550) or TV ID (tv:550)",
+            "example": "123"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "groupWatch": {
+                    "type": "boolean",
+                    "enum": [
+                      true
+                    ],
+                    "nullable": false
+                  },
+                  "progress": {
+                    "type": "object",
+                    "properties": {
+                      "season": {
+                        "type": "number"
+                      },
+                      "episode": {
+                        "type": "number"
+                      }
+                    },
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          },
+          "description": "For movies, send `{\"groupWatch\":true}`. For TV, send `{\"groupWatch\":true,\"progress\":{\"season\":1,\"episode\":2}}`. Season must be a safe integer of at least 0 and episode a safe integer of at least 1. Omit progress for movies; null is not accepted."
+        },
+        "responses": {
+          "200": {
+            "description": "Group watch finished. A nonzero failed count means some members could not be updated; successful updates are not rolled back.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "updated": {
+                      "type": "number",
+                      "description": "Member records changed"
+                    },
+                    "skipped": {
+                      "type": "number",
+                      "description": "Already watched, at or ahead of the requested progress, or no longer a member"
+                    },
+                    "failed": {
+                      "type": "number",
+                      "description": "Member records that could not be updated"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GroupWatchError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GroupWatchError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GroupWatchError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GroupWatchError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "HTTP 503",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GroupWatchError"
+                }
+              }
+            }
           }
         }
       },

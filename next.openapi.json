@@ -18,6 +18,15 @@
         "scheme": "bearer",
         "bearerFormat": "JWT"
       }
+    },
+    "schemas": {
+      "GroupWatchError": {
+        "type": "object",
+        "required": ["_message"],
+        "properties": {
+          "_message": { "type": "string" }
+        }
+      }
     }
   },
   "defaultResponseSet": "common",

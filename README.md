@@ -68,6 +68,16 @@ the watchlist shows a warning.
 For TV shows, record the last season and episode watched in the details panel.
 Progress can be cleared or marked private independently of watched status.
 
+Any watchlist member can use **Group watch** in a title's details to mark a
+movie watched for all current members, or enter a TV season and episode to
+advance their progress. Confirm the action after reviewing its effect on
+personal records across lists. TV progress never moves backwards. Notes, privacy
+choices, and viewing history are unchanged. Save your own edits first, or close
+and reopen the panel to discard them. The result reports updated, skipped, and
+failed members; failures mean the action was only partially completed.
+Recently joined members may be missed until the membership index catches up;
+retry the action shortly after they join.
+
 Enter an optional **Viewing date** before clicking **Save details** to log a
 viewing and save your details and privacy choices together.
 

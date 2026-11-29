@@ -13,7 +13,7 @@ registerHooks({
 });
 
 const { NextRequest } = await import('next/server.js');
-const { GET, PUT, DELETE } = await import('../app/api/watchlist/[id]/movie/[movieId]/details/route.ts');
+const { GET, POST, PUT, DELETE } = await import('../app/api/watchlist/[id]/movie/[movieId]/details/route.ts');
 const { dbclient, TABLE_NAME } = await import('../server/dynamodb.ts');
 
 const key = (pk, sk) => ({ PK: { S: pk }, SK: { S: sk } });
@@ -25,7 +25,7 @@ const request = (method = 'GET', query = '', body, username = 'anna') => new Nex
 });
 afterEach(() => mock.restoreAll());
 
-function fixture(initial, roster = ['lee', 'sam']) {
+function fixture(initial, roster = ['lee', 'sam'], options = {}) {
   const rows = new Map(initial.map((item) => [`${item.PK.S}\n${item.SK.S}`, item]));
   const find = (item) => `${item.PK.S}\n${item.SK.S}`;
   const conflicts = (put) => put.ConditionExpression &&
@@ -39,12 +39,14 @@ function fixture(initial, roster = ['lee', 'sam']) {
         rows.set(find(input.Item), input.Item);
         return {};
       case 'TransactWriteItemsCommand': {
-        const puts = input.TransactItems.map(({ Put }) => Put);
-        const reasons = puts.map((put) => ({ Code: conflicts(put) ? 'ConditionalCheckFailed' : 'None' }));
+        await options.onTransaction?.(input, rows);
+        const reasons = input.TransactItems.map(({ Put, ConditionCheck }) => ({
+          Code: (Put ? conflicts(Put) : !rows.has(find(ConditionCheck.Key))) ? 'ConditionalCheckFailed' : 'None',
+        }));
         if (reasons.some(({ Code }) => Code !== 'None')) {
           throw new TransactionCanceledException({ $metadata: {}, CancellationReasons: reasons });
         }
-        for (const put of puts) rows.set(find(put.Item), put.Item);
+        for (const { Put } of input.TransactItems) if (Put) rows.set(find(Put.Item), Put.Item);
         return {};
       }
       case 'DeleteItemCommand': rows.delete(find(input.Key)); return {};
@@ -57,7 +59,14 @@ function fixture(initial, roster = ['lee', 'sam']) {
         const values = input.ExpressionAttributeValues;
         if (input.IndexName) {
           const list = values[':list'].S;
-          return { Items: roster.slice(0, input.Limit).map((name) => key(`USER#${name}`, list)) };
+          await options.onRosterQuery?.(input, rows);
+          const start = input.ExclusiveStartKey
+            ? roster.indexOf(input.ExclusiveStartKey.PK.S.slice('USER#'.length)) + 1 : 0;
+          const names = roster.slice(start, start + input.Limit);
+          return {
+            Items: names.map((name) => key(`USER#${name}`, list)),
+            ...(start + names.length < roster.length ? { LastEvaluatedKey: key(`USER#${names.at(-1)}`, list) } : {}),
+          };
         }
         return { Items: [...rows.values()].filter((row) =>
           row.PK.S === (values[':partition'] ?? values[':movie']).S && row.SK.S.startsWith(values[':prefix'].S),
@@ -66,6 +75,7 @@ function fixture(initial, roster = ['lee', 'sam']) {
       default: throw new Error(`Unexpected ${command.constructor.name}`);
     }
   });
+  return rows;
 }
 
 const anna = key('USER#anna', 'LIST#family');
@@ -191,4 +201,132 @@ test('pages a full roster and omits contributors with no shared viewings', async
   assert.equal((await DELETE(request('DELETE', query, undefined, 'member9'), context())).status, 200);
   const after = await (await GET(request('GET', '?offset=10'), context())).json();
   assert.deepEqual(after.members, []);
+});
+
+test('group watch pages the roster, preserves details, and changes revisions without exposing them', async () => {
+  const roster = ['anna', 'sam', ...Array.from({ length: 101 }, (_, i) => `member${i}`), 'departed'];
+  const history = { ...key('MOVIE#550', 'VIEWING#member0#2025-12-01#00000000-0000-4000-8000-000000000000'), date: { S: '2025-12-01' } };
+  const rows = fixture([
+    movie, ...roster.filter((name) => name !== 'departed').map((name) => key(`USER#${name}`, 'LIST#family')),
+    { ...key('MOVIE#550', 'USER#anna'), notes: { S: 'private' }, rating: { N: '3' }, shared: { SS: ['rating'] }, revision: { S: '00000000-0000-4000-8000-000000000000' } },
+    { ...key('MOVIE#550', 'USER#sam'), watched: { BOOL: true }, revision: { S: 'already-watched' } },
+    history,
+  ], roster);
+  const response = await POST(request('POST', '', { groupWatch: true }), context());
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('cache-control'), 'private, no-store');
+  assert.deepEqual(await response.json(), { updated: 102, skipped: 2, failed: 0 });
+  const own = rows.get('MOVIE#550\nUSER#anna');
+  assert.deepEqual(own.notes, { S: 'private' });
+  assert.deepEqual(own.rating, { N: '3' });
+  assert.deepEqual(own.shared, { SS: ['rating'] });
+  assert.deepEqual(own.watched, { BOOL: true });
+  assert.notEqual(own.revision.S, '00000000-0000-4000-8000-000000000000');
+  assert.equal(rows.get('MOVIE#550\nUSER#sam').revision.S, 'already-watched');
+  assert.deepEqual(rows.get('MOVIE#550\nUSER#member0').shared.SS, ['rating', 'notes', 'priority', 'watched', 'progress']);
+  assert.ok(rows.get('MOVIE#550\nUSER#member100').shared.SS.includes('history'));
+  assert.equal(rows.get('MOVIE#550\nVIEWING#member0#2025-12-01#00000000-0000-4000-8000-000000000000'), history);
+  assert.equal((await PUT(request('PUT', '', { revision: '00000000-0000-4000-8000-000000000000', shared: [] }), context())).status, 409);
+  assert.equal((await PUT(request('PUT', '', { revision: null, shared: [] }, 'member1'), context())).status, 409);
+});
+
+test('group TV watch advances only behind progress and preserves private data', async () => {
+  const show = context('family', 'tv:550');
+  const showKey = 'MOVIE#tv:550';
+  const progress = (season, episode) => ({ M: { season: { N: String(season) }, episode: { N: String(episode) } } });
+  const roster = ['anna', 'sam', 'behind', 'equal', 'ahead'];
+  const rows = fixture([
+    key(showKey, 'LIST#family'), ...roster.map((name) => key(`USER#${name}`, 'LIST#family')),
+    { ...key(showKey, 'USER#sam'), progress: progress(1, 9), notes: { S: 'secret' }, shared: { SS: ['notes'] }, revision: { S: 'old' } },
+    { ...key(showKey, 'USER#behind'), progress: progress(2, 2) },
+    { ...key(showKey, 'USER#equal'), progress: progress(2, 3), revision: { S: 'equal' } },
+    { ...key(showKey, 'USER#ahead'), progress: progress(3, 1), revision: { S: 'ahead' } },
+  ], roster);
+  const response = await POST(request('POST', '', { groupWatch: true, progress: { season: 2, episode: 3 } }), show);
+  assert.deepEqual(await response.json(), { updated: 3, skipped: 2, failed: 0 });
+  for (const name of ['anna', 'sam', 'behind']) {
+    assert.deepEqual(rows.get(`${showKey}\nUSER#${name}`).progress, progress(2, 3));
+    assert.ok(rows.get(`${showKey}\nUSER#${name}`).revision.S);
+  }
+  assert.deepEqual(rows.get(`${showKey}\nUSER#sam`).notes, { S: 'secret' });
+  assert.deepEqual(rows.get(`${showKey}\nUSER#sam`).shared, { SS: ['notes'] });
+  assert.equal(rows.get(`${showKey}\nUSER#equal`).revision.S, 'equal');
+  assert.equal(rows.get(`${showKey}\nUSER#ahead`).revision.S, 'ahead');
+});
+
+test('group watch rejects invalid requests and applies existing access checks', async () => {
+  fixture([anna, movie, key('MOVIE#tv:550', 'LIST#family')], ['anna']);
+  const show = context('family', 'tv:550');
+  for (const body of [null, {}, { groupWatch: false }, { groupWatch: true, progress: {} }]) {
+    assert.equal((await POST(request('POST', '', body), context())).status, 400);
+  }
+  for (const progress of [undefined, { season: -1, episode: 1 }, { season: 1, episode: 0 }, { season: 1.5, episode: 1 }]) {
+    assert.equal((await POST(request('POST', '', { groupWatch: true, progress }), show)).status, 400);
+  }
+  assert.equal((await POST(request('POST', '', { groupWatch: true }, 'outsider'), context())).status, 403);
+  assert.equal((await POST(request('POST', '', { groupWatch: true }), context('family', '551'))).status, 404);
+  assert.equal((await POST(request('POST', '', { groupWatch: true }, ''), context())).status, 401);
+});
+
+test('group watch rechecks membership and retries concurrent changes without reducing progress', async () => {
+  const showKey = 'MOVIE#tv:550';
+  const show = context('family', 'tv:550');
+  let raced = false;
+  let removed = false;
+  let edited = false;
+  const rows = fixture([
+    anna, sam, key('USER#lee', 'LIST#family'), key('USER#changed', 'LIST#family'), key(showKey, 'LIST#family'),
+    { ...key(showKey, 'USER#sam'), progress: { M: { season: { N: '1' }, episode: { N: '1' } } }, revision: { S: 'before' } },
+  ], ['anna', 'sam', 'lee', 'changed'], {
+    onTransaction(input, items) {
+      const author = input.TransactItems[0].ConditionCheck.Key.PK.S;
+      if (author === 'USER#sam' && !raced) {
+        raced = true;
+        items.set(`${showKey}\nUSER#sam`, {
+          ...key(showKey, 'USER#sam'), progress: { M: { season: { N: '5' }, episode: { N: '1' } } },
+          notes: { S: 'concurrent' }, revision: { S: 'after' },
+        });
+      }
+      if (author === 'USER#changed' && !edited) {
+        edited = true;
+        items.set(`${showKey}\nUSER#changed`, {
+          ...key(showKey, 'USER#changed'), notes: { S: 'concurrent' }, revision: { S: 'edit' },
+        });
+      }
+      if (author === 'USER#lee' && !removed) {
+        removed = true;
+        items.delete('USER#lee\nLIST#family');
+      }
+    },
+  });
+  const response = await POST(request('POST', '', { groupWatch: true, progress: { season: 2, episode: 1 } }), show);
+  assert.deepEqual(await response.json(), { updated: 2, skipped: 2, failed: 0 });
+  assert.equal(rows.get(`${showKey}\nUSER#sam`).revision.S, 'after');
+  assert.equal(rows.get(`${showKey}\nUSER#sam`).progress.M.season.N, '5');
+  assert.equal(rows.has(`${showKey}\nUSER#lee`), false);
+  assert.deepEqual(rows.get(`${showKey}\nUSER#changed`).notes, { S: 'concurrent' });
+  assert.notEqual(rows.get(`${showKey}\nUSER#changed`).revision.S, 'edit');
+});
+
+test('group watch reports member failures and does not write before roster pagination finishes', async () => {
+  const roster = ['anna', ...Array.from({ length: 100 }, (_, i) => `member${i}`)];
+  let rosterQueries = 0;
+  let writes = 0;
+  const rows = fixture([anna, movie, ...roster.slice(1).map((name) => key(`USER#${name}`, 'LIST#family'))], roster, {
+    onRosterQuery() {
+      if (++rosterQueries === 2) throw new Error('roster unavailable');
+    },
+    onTransaction() { writes++; },
+  });
+  assert.equal((await POST(request('POST', '', { groupWatch: true }), context())).status, 503);
+  assert.equal(writes, 0);
+  assert.equal(rows.has('MOVIE#550\nUSER#anna'), false);
+  mock.restoreAll();
+  fixture([anna, sam, movie], ['anna', 'sam'], {
+    onTransaction(input) {
+      if (input.TransactItems[0].ConditionCheck.Key.PK.S === 'USER#sam') throw new Error('write unavailable');
+    },
+  });
+  const response = await POST(request('POST', '', { groupWatch: true }), context());
+  assert.deepEqual(await response.json(), { updated: 1, skipped: 0, failed: 1 });
 });

@@ -23,6 +23,20 @@ type Item = Record<string, AttributeValue>;
 type Context = { params: Promise<{ id: string; movieId: string }> };
 type Movie = { pk: string; list: string; username: string };
 
+type GroupWatchParams = {
+  id: string; // Watchlist ID
+  movieId: string; // TMDB movie ID (550) or TV ID (tv:550)
+};
+type GroupWatchBody = {
+  groupWatch: true;
+  progress?: { season: number; episode: number };
+};
+type GroupWatchResult = {
+  updated: number; // Member records changed
+  skipped: number; // Already watched, at or ahead of the requested progress, or no longer a member
+  failed: number; // Member records that could not be updated
+};
+
 const error = (_message: string, status: number) =>
   NextResponse.json({ _message }, { status });
 
@@ -264,6 +278,108 @@ export function PUT(request: NextRequest, context: Context) {
       throw err;
     }
     return privateResponse({ ...summary(item), username, shared: sharing(item), revision: item.revision.S });
+  });
+}
+
+/**
+ * Mark a movie watched or advance TV progress for the watchlist
+ * @description Requires a signed-in watchlist member. Updates personal records across lists without changing notes, privacy settings, or viewing history. TV progress never moves backwards. Recently joined members may be missing from the roster.
+ * @pathParams GroupWatchParams
+ * @body GroupWatchBody
+ * @bodyDescription For movies, send `{"groupWatch":true}`. For TV, send `{"groupWatch":true,"progress":{"season":1,"episode":2}}`. Season must be a safe integer of at least 0 and episode a safe integer of at least 1. Omit progress for movies; null is not accepted.
+ * @response 200:GroupWatchResult:Group watch finished. A nonzero failed count means some members could not be updated; successful updates are not rolled back.
+ * @responseSet none
+ * @add 400:GroupWatchError,401:GroupWatchError,403:GroupWatchError,404:GroupWatchError,503:GroupWatchError
+ */
+export function POST(request: NextRequest, context: Context) {
+  return withMovie(request, context, async (movie) => {
+    const body = await request.json().catch(() => null);
+    const progress = body?.progress;
+    const isTV = movie.pk.startsWith('MOVIE#tv:');
+    if (!body || typeof body !== 'object' || Array.isArray(body) || body.groupWatch !== true ||
+        (isTV ? (!progress || typeof progress !== 'object' || Array.isArray(progress) ||
+          !Number.isSafeInteger(progress.season) || progress.season < 0 ||
+          !Number.isSafeInteger(progress.episode) || progress.episode < 1) : progress !== undefined)) {
+      return error('Invalid group watch details', 400);
+    }
+
+    const counts: GroupWatchResult = { updated: 0, skipped: 0, failed: 0 };
+    async function updateMember(author: string) {
+      try {
+        for (let attempt = 0; attempt < 3; attempt++) {
+          const [member, current] = await Promise.all([
+            get(author, movie.list), get(movie.pk, author),
+          ]);
+          if (!member.Item) return 'skipped';
+          const old = current.Item;
+          if (isTV) {
+            const previous = old?.progress?.M;
+            if (previous &&
+                (Number(previous.season.N) > progress.season ||
+                 (Number(previous.season.N) === progress.season && Number(previous.episode.N) >= progress.episode))) {
+              return 'skipped';
+            }
+          } else if (old?.watched?.BOOL === true) {
+            return 'skipped';
+          }
+
+          const item: Item = old ? { ...old } : key(movie.pk, author);
+          if (!old) {
+            const shared = await defaultSharing(movie.pk, author.slice('USER#'.length));
+            if (shared.length) item.shared = { SS: shared };
+          }
+          if (isTV) item.progress = { M: { season: { N: String(progress.season) }, episode: { N: String(progress.episode) } } };
+          else item.watched = { BOOL: true };
+          item.revision = { S: crypto.randomUUID() };
+          const revision = old?.revision?.S;
+          try {
+            await dbclient.send(new TransactWriteItemsCommand({
+              TransactItems: [
+                { ConditionCheck: {
+                  TableName: TABLE_NAME,
+                  Key: key(author, movie.list),
+                  ConditionExpression: 'attribute_exists(PK)',
+                } },
+                { Put: {
+                  TableName: TABLE_NAME,
+                  Item: item,
+                  ConditionExpression: revision === undefined ? 'attribute_not_exists(#revision)' : '#revision = :revision',
+                  ExpressionAttributeNames: { '#revision': 'revision' },
+                  ...(revision === undefined ? {} : { ExpressionAttributeValues: { ':revision': { S: revision } } }),
+                } },
+              ],
+            }));
+            return 'updated';
+          } catch (err) {
+            if (!(err instanceof TransactionCanceledException) ||
+                !err.CancellationReasons?.some((reason) => reason.Code === 'ConditionalCheckFailed')) throw err;
+          }
+        }
+      } catch (err) {
+        console.error('Group watch member update', err);
+      }
+      return 'failed';
+    }
+
+    const authors: string[] = [];
+    let cursor: Item | undefined;
+    do {
+      const page = await dbclient.send(new QueryCommand(createParams({
+        IndexName: 'GSI1',
+        ProjectionExpression: 'PK',
+        KeyConditionExpression: 'SK = :list AND begins_with(PK, :user)',
+        ExpressionAttributeValues: { ':list': { S: movie.list }, ':user': { S: 'USER#' } },
+        ExclusiveStartKey: cursor,
+        Limit: 100,
+      })));
+      authors.push(...(page.Items ?? []).map((item) => item.PK.S!));
+      cursor = page.LastEvaluatedKey;
+    } while (cursor);
+    for (let i = 0; i < authors.length; i += 10) {
+      const results = await Promise.all(authors.slice(i, i + 10).map(updateMember));
+      for (const result of results) counts[result]++;
+    }
+    return privateResponse(counts);
   });
 }
 
