@@ -1,5 +1,10 @@
 [
   {
+    "date": "2026-11-28",
+    "title": "Movies, TV shows, and group watching",
+    "message": "Add TV shows to your watchlists and track your last watched episode. Movie and TV details now include personal ratings, notes, priority, watched status, and viewing dates across your lists. Keep ratings, notes, and priority private; watched status, TV progress, and viewing history are visible to members of lists containing the title. Use Group watch to mark a movie watched or advance TV progress for everyone, and use selection mode to choose titles on your watchlist."
+  },
+  {
     "date": "2026-03-31",
     "title": "Welcome to CineMates",
     "message": "Create shared movie watchlists with friends, vote on what to watch, make a random pick, and keep track of what you've watched."
